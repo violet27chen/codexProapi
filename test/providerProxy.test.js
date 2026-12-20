@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   openaiToAnthropic, anthropicToOpenai,
   openaiToGoogle, googleToOpenai, fetchProviderModels, forwardChatCompletion,
+  parseMessageLimitError, compactMessages,
 } from '../src/providerProxy.js';
 
 function fakeRes() {
@@ -196,5 +197,171 @@ test('forwardChatCompletion: google 用 x-goog-api-key 与 generateContent 端�
     assert.match(seen[0].url, /\/v1beta\/models\/gemini-2\.0-flash:generateContent$/);
     assert.equal(seen[0].key, 'g1');
     assert.equal(res.body.choices[0].message.content, 'yo');
+  } finally { globalThis.fetch = real; }
+});
+
+test('parseMessageLimitError: 识别常见消息数上限并排除 token/context 错误', () => {
+  assert.equal(
+    parseMessageLimitError(400, '{"error":{"message":"Too many messages (max 100)","type":"invalid_request","code":400}}', 105),
+    100,
+  );
+  assert.equal(
+    parseMessageLimitError(422, '{"detail":[{"type":"too_long","loc":["body","messages"],"msg":"List should have at most 60 items after validation, not 65","ctx":{"max_length":60}}]}', 65),
+    60,
+  );
+  assert.equal(
+    parseMessageLimitError(400, '{"error":{"message":"消息数量超过上限（最多 50 条）"}}', 80),
+    50,
+  );
+  assert.equal(
+    parseMessageLimitError(400, '{"error":{"message":"Too many messages in conversation"}}', 100),
+    50,
+  );
+  assert.equal(
+    parseMessageLimitError(400, '{"error":{"message":"Too many messages (max 120)"}}', 100),
+    80,
+  );
+  assert.equal(
+    parseMessageLimitError(400, '{"error":{"message":"This model\'s maximum context length is 8192 tokens"}}', 120),
+    null,
+  );
+  assert.equal(
+    parseMessageLimitError(400, '{"error":{"message":"max_tokens limit exceeded for messages"}}', 120),
+    null,
+  );
+  assert.equal(
+    parseMessageLimitError(500, '{"error":{"message":"Too many messages (max 100)"}}', 120),
+    null,
+  );
+});
+
+test('compactMessages: 保留 system 与近期对话，不修改原数组', () => {
+  const short = [{ role: 'user', content: 'hi' }, { role: 'assistant', content: 'yo' }];
+  assert.equal(compactMessages(short, 5), short);
+
+  const msgs = [
+    { role: 'system', content: 'You are helpful.' },
+    { role: 'user', content: 'turn 1' },
+    { role: 'assistant', content: 'reply 1' },
+    { role: 'user', content: 'turn 2' },
+    { role: 'assistant', content: 'reply 2' },
+    { role: 'user', content: 'turn 3' },
+  ];
+  const snapshot = structuredClone(msgs);
+  const out = compactMessages(msgs, 4);
+  assert.deepEqual(msgs, snapshot, '不应修改原消息数组');
+  assert.ok(out.length <= 4, `实际长度 ${out.length}`);
+  assert.deepEqual(out[0], { role: 'system', content: 'You are helpful.' });
+  assert.match(out[1].content, /turn 1/);
+  assert.match(out[1].content, /reply 1/);
+  assert.match(out[1].content, /turn 2/);
+  assert.deepEqual(out.at(-1), { role: 'user', content: 'turn 3' });
+});
+
+test('compactMessages: 不拆散 tool_calls 与 tool 响应，保留多模态图片，处理极端上限', () => {
+  const withTool = [
+    { role: 'system', content: 'sys' },
+    { role: 'user', content: 'old 1' },
+    { role: 'assistant', content: 'old 2' },
+    { role: 'assistant', content: null, tool_calls: [{ id: 'c1', type: 'function', function: { name: 'lookup', arguments: '{"q":"a"}' } }] },
+    { role: 'tool', tool_call_id: 'c1', content: '{"ok":true}' },
+    { role: 'assistant', content: 'done' },
+  ];
+  const toolOut = compactMessages(withTool, 4);
+  assert.ok(toolOut.length <= 4);
+  assert.equal(toolOut[0].role, 'system');
+  assert.notEqual(toolOut[1].role, 'tool');
+  assert.notEqual(toolOut[2].role, 'tool', '不能以孤立 tool 消息作为保留尾部起点');
+
+  const multiModal = [
+    { role: 'system', content: 'sys' },
+    { role: 'user', content: 'old q' },
+    { role: 'assistant', content: 'old a' },
+    { role: 'user', content: [{ type: 'text', text: 'check' }, { type: 'image_url', image_url: { url: 'data:image/png;base64,abc' } }] },
+    { role: 'assistant', content: 'latest' },
+  ];
+  const mmOut = compactMessages(multiModal, 4);
+  assert.ok(mmOut.length <= 4);
+  assert.ok(Array.isArray(mmOut[1].content));
+  assert.match(mmOut[1].content[0].text, /old q/);
+  assert.deepEqual(mmOut[1].content[2], { type: 'image_url', image_url: { url: 'data:image/png;base64,abc' } });
+
+  const oneOut = compactMessages(multiModal, 1);
+  assert.equal(oneOut.length, 1);
+  assert.equal(oneOut[0].role, 'user');
+  assert.match(oneOut[0].content, /old q/);
+  assert.match(oneOut[0].content, /latest/);
+
+  const multiSys = [
+    { role: 'system', content: 's1' },
+    { role: 'developer', content: 's2' },
+    { role: 'system', content: 's3' },
+    { role: 'user', content: 'u1' },
+    { role: 'assistant', content: 'a1' },
+  ];
+  const sysOut = compactMessages(multiSys, 3);
+  assert.ok(sysOut.length <= 3);
+  assert.equal(sysOut[0].role, 'system');
+  assert.match(sysOut[0].content, /s1[\s\S]*s2[\s\S]*s3/);
+});
+
+test('forwardChatCompletion: 上游返回 max 100 时用同一 Key 压缩重试并缓存上限', async () => {
+  const real = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url, opts) => {
+    const payload = JSON.parse(opts.body);
+    calls.push({ key: opts.headers.Authorization, count: payload.messages.length, payload });
+    if (payload.messages.length > 100) {
+      return {
+        ok: false,
+        status: 400,
+        async text() { return '{"error":{"message":"Too many messages (max 100)","type":"invalid_request","code":400}}'; },
+      };
+    }
+    return { ok: true, status: 200, async json() { return { choices: [{ message: { content: 'recovered' } }] }; } };
+  };
+  const p = { id: 'limit-p1', type: 'openai', base_url: 'https://limit-test-1.example/v1', api_keys: ['k1', 'k2'] };
+  const makeMsgs = (n) => [
+    { role: 'system', content: 'sys prompt' },
+    ...Array.from({ length: n - 1 }, (_, i) => ({ role: i % 2 === 0 ? 'user' : 'assistant', content: `msg ${i}` })),
+  ];
+  try {
+    const r1 = fakeRes();
+    await forwardChatCompletion(p, { model: 'm-limit', messages: makeMsgs(105) }, r1);
+    assert.equal(r1.statusCode, 200);
+    assert.equal(r1.body.choices[0].message.content, 'recovered');
+    assert.equal(calls.length, 2, '首次失败后应压缩并重试一次');
+    assert.equal(calls[0].count, 105);
+    assert.ok(calls[1].count <= 100, `重试消息数应 <= 100，实际 ${calls[1].count}`);
+    assert.equal(calls[1].key, calls[0].key, '应使用同一个 Key 重试');
+    assert.equal(calls[1].payload.messages[0].content, 'sys prompt');
+
+    calls.length = 0;
+    const r2 = fakeRes();
+    await forwardChatCompletion(p, { model: 'm-limit', messages: makeMsgs(110) }, r2);
+    assert.equal(r2.statusCode, 200);
+    assert.equal(calls.length, 1, '后续请求应命中缓存上限直接预压缩');
+    assert.ok(calls[0].count <= 100, `预压缩消息数应 <= 100，实际 ${calls[0].count}`);
+  } finally { globalThis.fetch = real; }
+});
+
+test('forwardChatCompletion: 非消息上限的 400 错误不重试', async () => {
+  const real = globalThis.fetch;
+  let fetchCount = 0;
+  globalThis.fetch = async () => {
+    fetchCount++;
+    return {
+      ok: false,
+      status: 400,
+      async text() { return '{"error":{"message":"Invalid model parameter","type":"invalid_request","code":400}}'; },
+    };
+  };
+  const p = { id: 'limit-p2', type: 'openai', base_url: 'https://limit-test-2.example/v1', api_keys: ['k1', 'k2'] };
+  const res = fakeRes();
+  try {
+    await forwardChatCompletion(p, { model: 'm', messages: [{ role: 'user', content: 'hi' }, { role: 'assistant', content: 'ok' }] }, res);
+    assert.equal(fetchCount, 1);
+    assert.equal(res.statusCode, 400);
+    assert.match(res.body.error.message, /Invalid model parameter/);
   } finally { globalThis.fetch = real; }
 });

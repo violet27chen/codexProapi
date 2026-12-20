@@ -291,7 +291,181 @@ async function respondGoogle(upstream, res, stream, model, id) {
   sendProviderJson(res, googleToOpenai(await upstream.json(), model));
 }
 
-// 换 Key 重试有意义（Key 自身被拒/超额）的状态码
+// ── 上游消息条数上限检测、历史合并与自适应重试 ──
+const MAX_LEARNED_LIMITS = 500;
+const learnedMessageLimits = new Map();
+
+function rememberMessageLimit(key, limit) {
+  if (!key) return;
+  if (learnedMessageLimits.has(key)) learnedMessageLimits.delete(key);
+  else if (learnedMessageLimits.size >= MAX_LEARNED_LIMITS) {
+    learnedMessageLimits.delete(learnedMessageLimits.keys().next().value);
+  }
+  learnedMessageLimits.set(key, limit);
+}
+
+/**
+ * 识别上游因消息条数超限返回的错误，并提取目标上限。
+ * 返回建议的最大消息条数（>= 1）；非消息条数限制时返回 null。
+ */
+export function parseMessageLimitError(status, responseText, currentCount) {
+  if (![400, 413, 422].includes(status) || !Number.isInteger(currentCount) || currentCount <= 1) {
+    return null;
+  }
+  let text = '';
+  try {
+    const json = JSON.parse(responseText);
+    const parts = [];
+    if (json?.error?.message) parts.push(String(json.error.message));
+    if (json?.message) parts.push(String(json.message));
+    if (json?.detail != null) {
+      parts.push(typeof json.detail === 'string' ? json.detail : JSON.stringify(json.detail));
+    }
+    text = parts.join(' ');
+  } catch {
+    text = '';
+  }
+  if (!text) text = String(responseText || '');
+
+  const isTooManyMessages = /too\s+many\s+messages/i.test(text);
+  const matchesLimit = isTooManyMessages
+    || /messages[^.\n]{0,80}(?:max(?:imum)?|at\s+most|limit|exceed|too\s+(?:many|long)|<=)/i.test(text)
+    || /(?:max(?:imum)?|at\s+most|limit\s+of)\s*\d+\s*messages/i.test(text)
+    || /消息(?:数|数量|条数)?(?:过多|超[过出]上限|不能超过|最多)/.test(text);
+  if (!matchesLimit) return null;
+
+  if (!isTooManyMessages && /(?:context\s*length|max_tokens|too\s+many\s+tokens|token\s+limit)/i.test(text)) {
+    return null;
+  }
+
+  const numMatch = text.match(/(?:max(?:imum)?(?:\s+(?:length|number|count|messages|items))?(?:\s+is|\s+of)?|at\s+most|limit(?:\s+of)?|<=|max_length["']?\s*[:=]\s*|最多(?:支持)?|不超过|上限[为是]?)\s*[:=(（]?\s*(\d+)/i)
+    || text.match(/(\d+)\s*(?:messages|items|条)/i);
+  const parsed = numMatch ? Number.parseInt(numMatch[1], 10) : NaN;
+
+  if (Number.isInteger(parsed) && parsed >= 1 && parsed < currentCount) return parsed;
+  if (Number.isInteger(parsed) && parsed >= currentCount) {
+    return Math.max(1, Math.min(currentCount - 1, Math.floor(currentCount * 0.8)));
+  }
+  return Math.max(1, Math.floor(currentCount / 2));
+}
+
+function isSystemRole(role) {
+  return role === 'system' || role === 'developer';
+}
+
+function isToolResponseRole(role) {
+  return role === 'tool' || role === 'function';
+}
+
+function extractMessageText(content) {
+  if (typeof content === 'string') return content;
+  if (Array.isArray(content)) {
+    return content
+      .map((p) => {
+        if (typeof p === 'string') return p;
+        if (!p || typeof p !== 'object') return '';
+        if (p.type === 'image_url' || p.image_url) return '[image]';
+        return p.text || p.content || '';
+      })
+      .filter(Boolean)
+      .join(' ');
+  }
+  if (content == null) return '';
+  try { return JSON.stringify(content); } catch { return String(content); }
+}
+
+function formatMessageForTranscript(msg) {
+  const role = msg?.role;
+  const label = isSystemRole(role)
+    ? 'System'
+    : role === 'assistant'
+      ? 'Assistant'
+      : isToolResponseRole(role)
+        ? `Tool(${msg?.name || msg?.tool_call_id || 'result'})`
+        : 'User';
+  const parts = [];
+  const text = extractMessageText(msg?.content).trim();
+  if (text) parts.push(text);
+  if (Array.isArray(msg?.tool_calls)) {
+    for (const call of msg.tool_calls) {
+      const fn = call?.function || {};
+      const args = typeof fn.arguments === 'string' ? fn.arguments : JSON.stringify(fn.arguments ?? {});
+      parts.push(`[tool_call ${fn.name || call?.id || ''}](${args})`);
+    }
+  }
+  if (msg?.function_call && typeof msg.function_call === 'object') {
+    const fc = msg.function_call;
+    const args = typeof fc.arguments === 'string' ? fc.arguments : JSON.stringify(fc.arguments ?? {});
+    parts.push(`[function_call ${fc.name || ''}](${args})`);
+  }
+  return `${label}: ${parts.join('\n')}`;
+}
+
+function buildHistoryTranscript(msgs) {
+  const body = msgs.map(formatMessageForTranscript).join('\n\n');
+  return `[Earlier conversation history condensed due to upstream message count limit]\n${body}\n[End of earlier conversation history]`;
+}
+
+/**
+ * 将超出上限的消息列表合并压缩到 <= maxMessages 条，保留开头的 system 消息、
+ * 最近的对话原样及工具调用配对，不修改原数组或元素。
+ */
+export function compactMessages(messages, maxMessages) {
+  if (!Array.isArray(messages) || !Number.isInteger(maxMessages) || maxMessages < 1 || messages.length <= maxMessages) {
+    return messages;
+  }
+  if (maxMessages === 1) {
+    return [{ role: 'user', content: buildHistoryTranscript(messages) }];
+  }
+
+  let leadingEnd = 0;
+  while (leadingEnd < messages.length && isSystemRole(messages[leadingEnd]?.role)) {
+    leadingEnd++;
+  }
+  let leading = messages.slice(0, leadingEnd);
+  const rest = messages.slice(leadingEnd);
+
+  if (leading.length > 1 && leading.length + (rest.length > 0 ? 1 : 0) > maxMessages) {
+    const mergedContent = leading
+      .map((m) => extractMessageText(m?.content))
+      .filter(Boolean)
+      .join('\n\n');
+    leading = [{ role: leading[0]?.role || 'system', content: mergedContent }];
+  }
+  if (rest.length === 0) return leading;
+
+  const budget = maxMessages - leading.length;
+  if (rest.length <= budget) return [...leading, ...rest];
+  if (budget <= 1) {
+    return [...leading, { role: 'user', content: buildHistoryTranscript(rest) }];
+  }
+
+  let splitIdx = rest.length - (budget - 1);
+  while (splitIdx < rest.length && isToolResponseRole(rest[splitIdx]?.role)) {
+    splitIdx++;
+  }
+  if (splitIdx >= rest.length) {
+    return [...leading, { role: 'user', content: buildHistoryTranscript(rest) }];
+  }
+
+  const transcript = buildHistoryTranscript(rest.slice(0, splitIdx));
+  const recent = rest.slice(splitIdx);
+  if (recent[0]?.role === 'user') {
+    const first = recent[0];
+    let mergedFirst;
+    if (typeof first.content === 'string') {
+      mergedFirst = { ...first, content: `${transcript}\n\n---\n\n${first.content}` };
+    } else if (Array.isArray(first.content)) {
+      mergedFirst = { ...first, content: [{ type: 'text', text: `${transcript}\n\n---\n\n` }, ...first.content] };
+    } else {
+      mergedFirst = { ...first, content: transcript };
+    }
+    return [...leading, mergedFirst, ...recent.slice(1)];
+  }
+  return [...leading, { role: 'user', content: transcript }, ...recent];
+}
+
+// ── 换 Key 重试有意义（Key 自身被拒/超额）的状态码 ──
 const KEY_RETRY_STATUS = new Set([401, 403, 429]);
 
 /**
@@ -301,12 +475,21 @@ export async function forwardChatCompletion(provider, body, res, { signal } = {}
   const model = body.model;
   const stream = body.stream === true;
   const id = `chatcmpl-${randomUUID().replace(/-/g, '')}`;
+  const limitCacheKey = provider.base_url ? `${provider.type}:${provider.base_url}:${model}` : null;
+
+  let currentBody = body;
+  const cachedLimit = limitCacheKey ? learnedMessageLimits.get(limitCacheKey) : null;
+  if (cachedLimit && Array.isArray(currentBody.messages) && currentBody.messages.length > cachedLimit) {
+    currentBody = { ...currentBody, messages: compactMessages(currentBody.messages, cachedLimit) };
+  }
 
   const keys = orderedKeys(provider);
   const attempts = keys.length ? keys : [''];
+  let compactions = 0;
+  const MAX_COMPACTIONS = 2;
 
   for (let i = 0; i < attempts.length; i++) {
-    const req = prepareUpstream(provider, attempts[i], body, stream);
+    const req = prepareUpstream(provider, attempts[i], currentBody, stream);
     if (!req) return proxyError(res, 400, `未知提供商类型：${provider.type}`);
 
     let upstream;
@@ -327,6 +510,20 @@ export async function forwardChatCompletion(provider, body, res, { signal } = {}
     }
 
     const t = await upstream.text().catch(() => '');
+    if (compactions < MAX_COMPACTIONS && Array.isArray(currentBody.messages)) {
+      const msgLimit = parseMessageLimitError(upstream.status, t, currentBody.messages.length);
+      if (msgLimit) {
+        const compacted = compactMessages(currentBody.messages, msgLimit);
+        if (compacted.length < currentBody.messages.length) {
+          console.log(`[ProviderProxy] 上游(${provider.name || provider.type}) 限制消息数 <= ${msgLimit}，自动合并早期对话 (${currentBody.messages.length} -> ${compacted.length}) 并重试`);
+          currentBody = { ...currentBody, messages: compacted };
+          rememberMessageLimit(limitCacheKey, msgLimit);
+          compactions++;
+          i--;
+          continue;
+        }
+      }
+    }
     if (KEY_RETRY_STATUS.has(upstream.status) && i < attempts.length - 1) continue; // 换下一个 Key
     return proxyError(res, upstream.status, `上游(${provider.type}) ${upstream.status}: ${t.slice(0, 400)}`);
   }
