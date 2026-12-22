@@ -12,7 +12,7 @@ import { randomUUID, randomBytes } from 'node:crypto';
 import { getProxyAgent } from './proxyAgent.js';
 import { createSSEParser } from './sse.js';
 import { recordUsage } from './usageTracker.js';
-import { markAccountUnavailable, isAccountUnavailable } from './accountStatus.js';
+import { markAccountUnavailable, isAccountUnavailable, unmarkAccountUnavailable } from './accountStatus.js';
 import { formatOpenAIResponsesResult } from './proxy.js';
 import {
   addWorkbuddyAccount,
@@ -685,6 +685,8 @@ export async function refreshWorkbuddyAccountByIndex(index) {
     expires_at: result.expires_at,
     domain: result.domain,
   });
+  // 刷新成功说明凭据已恢复，解除之前的不可用标记
+  unmarkAccountUnavailable(workbuddyAccountKey(target));
   return result.access_token;
 }
 
@@ -907,7 +909,7 @@ export function refreshWorkbuddyModels() {
   if (modelsRefreshing) return modelsRefreshing;
   modelsRefreshing = (async () => {
     const accounts = loadWorkbuddyAccounts().filter((account) =>
-      !account.blocked && !account.activationPending && !isAccountUnavailable(workbuddyAccountKey(account)));
+      !account.blocked && !account.activationPending);
     const errors = [];
     let probedAny = false;
     for (const account of accounts) {
@@ -915,6 +917,7 @@ export function refreshWorkbuddyModels() {
       try {
         const models = await fetchWorkbuddyModels(account);
         modelCache.set(cacheKey, { models, fetchedAt: Date.now() });
+        unmarkAccountUnavailable(workbuddyAccountKey(account));
         probedAny = true;
       } catch (error) {
         if (error.status === 401 || error.status === 403) {
@@ -1003,6 +1006,7 @@ export async function checkWorkbuddyAccountsHealth() {
     try {
       const models = await fetchWorkbuddyModels(account);
       modelCache.set(`${account.realm}:${account.uid}`, { models, fetchedAt: Date.now() });
+      unmarkAccountUnavailable(workbuddyAccountKey(account));
       out.push({ accountId: account.uid, healthy: true, reason: null, latency: Date.now() - start });
     } catch (error) {
       out.push({ accountId: account.uid, healthy: false, reason: error.message, latency: Date.now() - start });
@@ -1657,11 +1661,41 @@ export async function handleWorkbuddyChat(openaiReq, res, { responseFormat = 'ch
   const promptTokens = estimatePromptTokens(openaiReq);
   const candidates = candidatesFor(realm, bareModel);
   if (candidates.length === 0) {
-    const anyAccount = loadWorkbuddyAccounts().some((account) => account.realm === realm);
-    const message = anyAccount
-      ? `没有可用的 WorkBuddy ${realm === 'global' ? '国际版' : '国内版'} 账号（可能被屏蔽、冷却中或额度耗尽）`
-      : `未配置 WorkBuddy ${realm === 'global' ? '国际版' : '国内版'} 账号，请先在控制台完成授权`;
-    res.status(503).json({ error: { message, type: 'workbuddy_unavailable' } });
+    const label = realm === 'global' ? '国际版' : '国内版';
+    const realmAccounts = loadWorkbuddyAccounts({ includeBlocked: true })
+      .filter((account) => account.realm === realm);
+    if (realmAccounts.length === 0) {
+      res.status(503).json({ error: { message: `未配置 WorkBuddy ${label}账号，请先在控制台完成授权`, type: 'workbuddy_unavailable' } });
+      return null;
+    }
+    const usable = realmAccounts.filter((account) => !account.blocked && !account.activationPending);
+    const busyUntil = usable
+      .map((account) => modelBusy.get(`${account.realm}:${account.uid}:${bareModel}`) || 0)
+      .filter((until) => until > Date.now());
+    if (usable.length > 0 && busyUntil.length === usable.length) {
+      const retrySeconds = Math.max(1, Math.ceil((Math.max(...busyUntil) - Date.now()) / 1000));
+      res.setHeader('Retry-After', String(retrySeconds));
+      res.status(429).json({
+        error: {
+          message: `模型 ${bareModel} 当前繁忙，请在 ${retrySeconds} 秒后重试`,
+          type: 'model_busy',
+          code: 'model_busy',
+        },
+      });
+      return null;
+    }
+    const reasons = new Set();
+    for (const account of realmAccounts) {
+      if (account.blocked) reasons.add('已屏蔽');
+      else if (account.activationPending) reasons.add('待激活');
+      else if (isAccountUnavailable(workbuddyAccountKey(account))) reasons.add('凭据失效，请重新授权');
+      else if (inCooldown(workbuddyAccountKey(account))) reasons.add('冷却中');
+      else if (inModelBusy(account, bareModel)) reasons.add('模型繁忙');
+    }
+    const detail = reasons.size ? `（${[...reasons].join('、')}）` : '';
+    res.status(503).json({
+      error: { message: `没有可用的 WorkBuddy ${label}账号${detail}`, type: 'workbuddy_unavailable' },
+    });
     return null;
   }
 

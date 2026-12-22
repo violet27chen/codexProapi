@@ -292,6 +292,16 @@ app.use((req, res, next) => {
   if (!LOG_PATHS.includes(req.path)) return next();
   const start = Date.now();
   res._logMeta = { time: new Date().toISOString(), method: req.method, path: req.path };
+  // 记录错误响应里的说明，日志页可直接看到 4xx/5xx 的原因
+  const originalJson = res.json.bind(res);
+  res.json = (body) => {
+    if (res.statusCode >= 400 && body && typeof body === 'object') {
+      const err = body.error;
+      const message = typeof err === 'string' ? err : (err && typeof err === 'object' ? err.message : '');
+      if (message) res._logMeta.error = String(message).slice(0, 300);
+    }
+    return originalJson(body);
+  };
   res.on('finish', () => {
     const status = res.statusCode;
     const level = status >= 500 ? 'ERR' : status >= 400 ? 'WARN' : 'SUCCESS';

@@ -867,14 +867,15 @@ test('model_busy（14003）：返回 429 + Retry-After 并冷却该账号的该�
   assert.equal(res.body.error.type, 'model_busy');
   assert.equal(res.body.error.code, 'model_busy');
 
-  // 冷却期内同一模型无可用账号 → 503
+  // 冷却期内同一模型无可用账号 → 仍返回 429 + Retry-After，而不是 503
   const res2 = mockRes();
   await wb.handleWorkbuddyChat({
     model: 'cn:glm-5.4',
     messages: [{ role: 'user', content: 'hi' }],
   }, res2);
-  assert.equal(res2.statusCode, 503);
-  assert.equal(res2.body.error.type, 'workbuddy_unavailable');
+  assert.equal(res2.statusCode, 429);
+  assert.equal(res2.body.error.type, 'model_busy');
+  assert.ok(Number(res2.getHeader('retry-after')) > 0);
 
   // 不同模型不受该模型冷却影响（仍会请求上游并同样返回 14003）
   const res3 = mockRes();

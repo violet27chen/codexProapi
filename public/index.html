@@ -601,9 +601,9 @@ window.addEventListener('unhandledrejection', e => console.error('[PROMISE]', e.
         <div class="card">
           <div class="table-wrap">
             <table>
-              <thead><tr><th>时间</th><th>方法</th><th>路径</th><th>状态</th><th>耗时</th></tr></thead>
+              <thead><tr><th>时间</th><th>方法</th><th>路径</th><th>状态</th><th>耗时</th><th>说明</th></tr></thead>
               <tbody>
-                <tr x-show="filtLogs.length===0"><td colspan="5" class="empty">暂无日志</td></tr>
+                <tr x-show="filtLogs.length===0"><td colspan="6" class="empty">暂无日志</td></tr>
                 <template x-for="(l, idx) in filtLogs" :key="idx">
                   <tr>
                     <td class="mono text-dim text-xs" x-text="fmtTime(l.time, true)"></td>
@@ -613,6 +613,7 @@ window.addEventListener('unhandledrejection', e => console.error('[PROMISE]', e.
                       <span class="badge" :class="l.level==='SUCCESS'?'badge-ok':l.level==='WARN'?'badge-warn':'badge-err'" x-text="l.status||l.level"></span>
                     </td>
                     <td class="text-muted" x-text="l.ms!=null?l.ms+'ms':''"></td>
+                    <td class="text-xs text-dim" x-text="l.error||''"></td>
                   </tr>
                 </template>
               </tbody>
