@@ -1235,6 +1235,22 @@ function busyFields(body) {
   return { code, retry };
 }
 
+function parseResetAt(body) {
+  let env;
+  try { env = JSON.parse(body); } catch { return 0; }
+  const candidates = [env?.resetAt, env?.extra?.resetAt, env?.data?.resetAt, env?.error?.resetAt];
+  for (const raw of candidates) {
+    let ms = 0;
+    if (typeof raw === 'number') ms = raw > 1e12 ? raw : raw * 1000;
+    else if (typeof raw === 'string') {
+      const n = Number(raw);
+      ms = Number.isFinite(n) && n > 0 ? (n > 1e12 ? n : n * 1000) : Date.parse(raw);
+    }
+    if (ms > Date.now()) return ms;
+  }
+  return 0;
+}
+
 function classifyWorkbuddyError(status, body) {
   const lower = String(body || '').toLowerCase();
   if (status === 402 || /余额不足|insufficient|credit.*(exhaust|not enough)|quota.*exceeded/.test(lower)) return 'hard_credit';
@@ -1248,6 +1264,8 @@ function classifyWorkbuddyError(status, body) {
     const { code: busyCode } = busyFields(body);
     if (busyCode === 14003) return 'model_busy';
   }
+  // 6004 是模型级频率限制（换模型可继续），不是整个账号限流
+  if (code === 6004 || /usage exceeds frequency limit/.test(lower)) return 'model_quota';
   if (status === 429 || /rate.?limit|too many requests|频率|限流/.test(lower)) return 'soft_rate';
   if (status === 404) return 'not_found';
   if (status >= 500) return 'server';
@@ -1741,7 +1759,7 @@ export async function handleWorkbuddyChat(openaiReq, res, { responseFormat = 'ch
       res.setHeader('Retry-After', String(retrySeconds));
       res.status(429).json({
         error: {
-          message: `模型 ${bareModel} 当前繁忙，请在 ${retrySeconds} 秒后重试`,
+          message: `模型 ${bareModel} 当前繁忙或频率受限，请在 ${retrySeconds} 秒后重试（也可换其他模型）`,
           type: 'model_busy',
           code: 'model_busy',
         },
@@ -1924,6 +1942,25 @@ export async function handleWorkbuddyChat(openaiReq, res, { responseFormat = 'ch
         });
         return null;
       }
+      if (kind === 'model_quota') {
+        const resetAt = parseResetAt(text);
+        const until = resetAt || Date.now() + 30 * 60 * 1000;
+        modelBusy.set(`${account.realm}:${account.uid}:${bareModel}`, until);
+        const retrySeconds = Math.max(1, Math.ceil((until - Date.now()) / 1000));
+        const resetText = new Date(until).toLocaleString('zh-CN', {
+          timeZone: 'Asia/Shanghai', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false,
+        });
+        res.setHeader('Retry-After', String(retrySeconds));
+        res.status(429).json({
+          error: {
+            message: `模型 ${bareModel} 使用频率已超限，预计 ${resetText}（北京时间）重置；可换其他模型继续`,
+            type: 'model_quota',
+            code: 6004,
+            reset_at: new Date(until).toISOString(),
+          },
+        });
+        return null;
+      }
       if (kind === 'model_busy') {
         const delay = retryAfterMs(response.headers, text);
         modelBusy.set(`${account.realm}:${account.uid}:${bareModel}`, Date.now() + delay);
@@ -1931,7 +1968,7 @@ export async function handleWorkbuddyChat(openaiReq, res, { responseFormat = 'ch
         res.setHeader('Retry-After', String(retrySeconds));
         res.status(429).json({
           error: {
-            message: `模型 ${bareModel} 当前繁忙，请在 ${retrySeconds} 秒后重试`,
+            message: `模型 ${bareModel} 当前繁忙或频率受限，请在 ${retrySeconds} 秒后重试（也可换其他模型）`,
             type: 'model_busy',
             code: 'model_busy',
           },

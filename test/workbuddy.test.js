@@ -933,6 +933,48 @@ test('渠道校验 11128：自愈重试且不给账号加冷却', async (t) => {
   assert.notEqual(res2.statusCode, 503);
 });
 
+test('模型频率限制 6004：返回 429 + 重置时间，仅冷却该模型', async (t) => {
+  resetAccounts();
+  let calls = 0;
+  const resetAt = Math.floor(Date.now() / 1000) + 3600;
+  const mock = await startMock((req, res) => {
+    if (req.url === '/v2/chat/completions') {
+      calls++;
+      return sendJson(res, 429, {
+        code: 6004,
+        msg: 'usage exceeds frequency limit, but don\'t worry, your usage will reset soon',
+        resetAt,
+      });
+    }
+    return sendJson(res, 404, { code: 404 });
+  });
+  t.after(() => mock.close());
+  setCnEnv(mock.url);
+  accounts.addWorkbuddyAccount({
+    realm: 'cn', uid: 'quota-user', access_token: 'q-at', refresh_token: 'q-rt', expires_at: FUTURE,
+  });
+
+  const res = mockRes();
+  await wb.handleWorkbuddyChat({ model: 'cn:quota-model', messages: [{ role: 'user', content: 'hi' }] }, res);
+  assert.equal(res.statusCode, 429);
+  assert.equal(res.body.error.type, 'model_quota');
+  assert.equal(res.body.error.code, 6004);
+  assert.ok(Number(res.getHeader('retry-after')) > 0);
+  assert.match(res.body.error.message, /重置/);
+
+  // 同一模型冷却期内不再请求上游
+  const res2 = mockRes();
+  await wb.handleWorkbuddyChat({ model: 'cn:quota-model', messages: [{ role: 'user', content: 'hi' }] }, res2);
+  assert.equal(res2.statusCode, 429);
+  assert.equal(calls, 1);
+
+  // 其他模型不受影响
+  const res3 = mockRes();
+  await wb.handleWorkbuddyChat({ model: 'cn:other-model', messages: [{ role: 'user', content: 'hi' }] }, res3);
+  assert.equal(calls, 2);
+  assert.equal(res3.statusCode, 429);
+});
+
 test('空流返回 502；无账号返回 503；参数错误（4xx）直接返回', async (t) => {
   resetAccounts();
   let mode = 'empty';
