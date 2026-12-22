@@ -886,6 +886,53 @@ test('model_busy（14003）：返回 429 + Retry-After 并冷却该账号的该�
   assert.equal(res3.statusCode, 429);
 });
 
+test('渠道校验 11128：自愈重试且不给账号加冷却', async (t) => {
+  resetAccounts();
+  let calls = 0;
+  const mock = await startMock((req, res) => {
+    if (req.url === '/v2/chat/completions') {
+      calls++;
+      assert.ok(req.headers['x-conversation-id']);
+      assert.ok(req.headers['x-conversation-request-id']);
+      assert.ok(req.headers['x-conversation-message-id']);
+      if (calls < 3) {
+        return sendJson(res, 400, {
+          code: 11128,
+          msg: 'request illegal',
+          displayTips: { en: 'This call failed channel verification, possibly because it was not sent from an official client' },
+        });
+      }
+      return sendSSE(res, [
+        { id: 'chatcmpl-ok', object: 'chat.completion.chunk', created: 1, model: 'glm-5.4', choices: [{ index: 0, delta: { role: 'assistant', content: 'ok' }, finish_reason: null }] },
+        { id: 'chatcmpl-ok', object: 'chat.completion.chunk', created: 1, model: 'glm-5.4', choices: [{ index: 0, delta: {}, finish_reason: 'stop' }], usage: { prompt_tokens: 2, completion_tokens: 1, total_tokens: 3 } },
+      ]);
+    }
+    return sendJson(res, 404, { code: 404 });
+  });
+  t.after(() => mock.close());
+  setCnEnv(mock.url);
+  accounts.addWorkbuddyAccount({
+    realm: 'cn', uid: 'channel-user', access_token: 'ch-at', refresh_token: 'ch-rt', expires_at: FUTURE,
+  });
+
+  const res = mockRes();
+  const used = await wb.handleWorkbuddyChat({
+    model: 'cn:glm-5.4',
+    messages: [{ role: 'system', content: 'You are a helpful assistant.' }, { role: 'user', content: 'hi' }],
+  }, res);
+  assert.equal(calls, 3);
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.choices[0].message.content, 'ok');
+  assert.ok(used);
+  const lastBody = JSON.parse(mock.requests.filter((r) => r.url === '/v2/chat/completions')[2].body);
+  assert.ok(String(lastBody.messages[1].content).startsWith('You are a helpful assistant.\n'));
+
+  // 11128 不冷却账号：同一账号换模型仍会到达上游
+  const res2 = mockRes();
+  await wb.handleWorkbuddyChat({ model: 'cn:kimi-k2', messages: [{ role: 'user', content: 'hi' }] }, res2);
+  assert.notEqual(res2.statusCode, 503);
+});
+
 test('空流返回 502；无账号返回 503；参数错误（4xx）直接返回', async (t) => {
   resetAccounts();
   let mode = 'empty';
@@ -921,7 +968,7 @@ test('空流返回 502；无账号返回 503；参数错误（4xx）直接返回
   const resBad = mockRes();
   await wb.handleWorkbuddyChat({ model: 'cn:glm-5.4', messages: [{ role: 'user', content: 'hi' }] }, resBad);
   assert.equal(resBad.statusCode, 400);
-  assert.equal(resBad.body.error.type, 'bad_params');
+  assert.equal(resBad.body.error.type, 'channel_reject');
 
   // 缺少前缀
   const resNoPrefix = mockRes();

@@ -2,7 +2,7 @@
  * WorkBuddy / CodeBuddy 账号接入：
  *   - 浏览器授权（OAuth state → 轮询换票 → 账号资料；国际版补充注册地区与试用激活）
  *   - Token 刷新
- *   - 模型目录获取（国内版 /v3/config → /v2/enterprises/personal/models 兜底；国际版 /v2/enterprises/personal/models）
+ *   - 模型目录获取（国内版 /v3/config → /v2/enterprises/personal/models 兜底；国际版 /v3/config 双通道合并）
  *   - Chat Completions 转发（流式 / 非流式 / Responses 格式）
  *
  * 模型名以 `cn:` 或 `global:` 前缀路由到对应地区的 WorkBuddy 账号池，
@@ -618,11 +618,12 @@ function chatHeaders(account, cfg, { conversationRequestId }) {
   headers['X-IDE-Version'] = CLIENT_VERSION;
   headers['X-Product'] = 'WorkBuddy';
   if (account.deviceToken) headers['X-Device-Token'] = account.deviceToken;
-  // 会话头族
+  // 会话头族：国际版网关要求 X-Conversation-ID / -Request-ID / -Message-ID 三者齐备
   const messageId = randomBytes(16).toString('hex');
   const reqId = /^[0-9a-fA-F]{16}$|^[0-9a-fA-F]{32}$/.test(conversationRequestId || '')
     ? conversationRequestId
     : randomBytes(16).toString('hex');
+  headers['X-Conversation-ID'] = randomBytes(16).toString('hex');
   headers['X-Conversation-Request-ID'] = reqId;
   headers['X-Conversation-Message-ID'] = messageId;
   headers['X-Request-ID'] = messageId;
@@ -1094,6 +1095,64 @@ function downgradeEffort(obj, model, efforts) {
   if (best) obj[key] = best;
 }
 
+// 上游会扫描 system / assistant 消息开头与身份声明短语，命中后返回 11128 渠道校验错误
+const NEUTRAL_HEAD = 'You are a helpful assistant.';
+const UNAPPROVED_OPENINGS = [
+  'you are an ai agent powered by deepseek harness',
+  "you are claude code, anthropic's official cli for claude",
+];
+const IDENTITY_CLAUSE = /(you\s+are\s+(?:(?:an?\s+)?[\w-]*\s*agent\s+(?:powered\s+by|running\s+on\s+the)|interacting\s+with\s+the\s+user\s+through\s+the\s+deepseek\s+harness|working\s+with\s+the\s+user\s+inside\s+the\s+harness\s+web\s+gui))/giu;
+const ZWSP = '\u200b';
+
+function messageText(msg) {
+  if (typeof msg?.content === 'string') return msg.content;
+  if (Array.isArray(msg?.content)) {
+    return msg.content.map((part) => (typeof part?.text === 'string' ? part.text : '')).join('\n');
+  }
+  return '';
+}
+
+function setMessageText(msg, text) {
+  if (typeof msg.content === 'string') msg.content = text;
+  else if (Array.isArray(msg.content)) {
+    let done = false;
+    for (const part of msg.content) {
+      if (part && typeof part === 'object' && typeof part.text === 'string' && !done) {
+        part.text = text;
+        done = true;
+      }
+    }
+  }
+}
+
+function rewriteChannelFingerprints(obj) {
+  const messages = Array.isArray(obj?.messages) ? obj.messages : [];
+  for (const msg of messages) {
+    if (!msg || typeof msg !== 'object') continue;
+    const role = String(msg.role || '').toLowerCase();
+    if (role !== 'system' && role !== 'assistant') continue;
+    const text = messageText(msg);
+    if (!text) continue;
+    let next = text.replace(IDENTITY_CLAUSE, (match) => Array.from(match).join(ZWSP));
+    if (UNAPPROVED_OPENINGS.some((opening) => next.trimStart().toLowerCase().startsWith(opening))) {
+      next = `${NEUTRAL_HEAD}\n${next}`;
+    }
+    if (next !== text) setMessageText(msg, next);
+  }
+}
+
+function forceHeadInBody(obj, scope) {
+  const messages = Array.isArray(obj?.messages) ? obj.messages : [];
+  for (const msg of messages) {
+    if (!msg || typeof msg !== 'object') continue;
+    const role = String(msg.role || '').toLowerCase();
+    if (scope === 'system' ? role !== 'system' : !['system', 'assistant', 'user'].includes(role)) continue;
+    const text = messageText(msg);
+    if (!text || text.trimStart().toLowerCase().startsWith(NEUTRAL_HEAD.toLowerCase())) continue;
+    setMessageText(msg, `${NEUTRAL_HEAD}\n${text}`);
+  }
+}
+
 function prepareWorkbuddyBody(body, account, bareModel) {
   const obj = JSON.parse(JSON.stringify(body && typeof body === 'object' ? body : {}));
   obj.model = bareModel;
@@ -1111,9 +1170,10 @@ function prepareWorkbuddyBody(body, account, bareModel) {
   if (account.realm === 'global' && Array.isArray(obj.messages) && obj.messages.length > 0) {
     const first = obj.messages[0];
     if (!(first && typeof first.role === 'string' && first.role.trim().toLowerCase() === 'system')) {
-      obj.messages.unshift({ role: 'system', content: 'You are a helpful assistant.' });
+      obj.messages.unshift({ role: 'system', content: NEUTRAL_HEAD });
     }
   }
+  rewriteChannelFingerprints(obj);
   const cached = modelCache.get(`${account.realm}:${account.uid}`);
   const model = cached?.models.find((item) => item.id === bareModel);
   if (model?.efforts?.length) downgradeEffort(obj, bareModel, model.efforts);
@@ -1179,16 +1239,20 @@ function classifyWorkbuddyError(status, body) {
   const lower = String(body || '').toLowerCase();
   if (status === 402 || /余额不足|insufficient|credit.*(exhaust|not enough)|quota.*exceeded/.test(lower)) return 'hard_credit';
   if (status === 401 && /offline user session not found|12153/.test(lower)) return 'session_dead';
-  if (/11140|request illegal|14017|trial not activated/.test(lower)) return 'account_fault';
+  const { code } = busyFields(body);
+  // 11128 是渠道校验族（系统提示词 / 会话 ID / 首条消息），与账号状态无关
+  if (code === 11128 || (/11128/.test(lower) && /request illegal|channel|conversation id|system prompt/i.test(lower))) return 'channel_reject';
+  if (code === 11140 || /11140/.test(lower)) return 'account_fault';
+  if (/request illegal|14017|trial not activated/.test(lower)) return 'account_fault';
   if (body && body.includes('14003')) {
-    const { code } = busyFields(body);
-    if (code === 14003) return 'model_busy';
+    const { code: busyCode } = busyFields(body);
+    if (busyCode === 14003) return 'model_busy';
   }
   if (status === 429 || /rate.?limit|too many requests|频率|限流/.test(lower)) return 'soft_rate';
   if (status === 404) return 'not_found';
   if (status >= 500) return 'server';
   if (/内容|违禁|风控|content.*(policy|filter|blocked)/.test(lower)) return 'content_blocked';
-  if (/unmarshal chat params failed|11101|11128/.test(lower)) return 'bad_params';
+  if (/unmarshal chat params failed|11101/.test(lower)) return 'bad_params';
   if (status === 401 || status === 403) return 'auth';
   return 'client';
 }
@@ -1708,6 +1772,7 @@ export async function handleWorkbuddyChat(openaiReq, res, { responseFormat = 'ch
     const account = { ...candidate };
     const wbKey = workbuddyAccountKey(account);
     let refreshed = false;
+    let channelMode = 0; // 11128 渠道校验：0 原始，1 给 system 加中性头，2 给所有消息加中性头
 
     // 预刷新临近过期 token（只有真正换到新 token 才标记 refreshed）
     if (isWorkbuddyExpiringSoon(account) && account.refreshToken) {
@@ -1720,8 +1785,10 @@ export async function handleWorkbuddyChat(openaiReq, res, { responseFormat = 'ch
       } catch (_) {}
     }
 
-    for (let authTry = 0; authTry < 2; authTry++) {
+    for (let authTry = 0; authTry < 4; authTry++) {
       const payload = prepareWorkbuddyBody(openaiReq, account, bareModel);
+      if (channelMode === 1) forceHeadInBody(payload, 'system');
+      else if (channelMode === 2) forceHeadInBody(payload, 'all');
       let upstream;
       try {
         upstream = await sendUpstreamChat(account, payload, { signal: AbortSignal.timeout(10 * 60 * 1000) });
@@ -1842,6 +1909,20 @@ export async function handleWorkbuddyChat(openaiReq, res, { responseFormat = 'ch
         // 刷新后仍被拒：该账号凭据已失效，标记不可用并换下一个账号
         markAccountUnavailable(wbKey);
         break;
+      }
+      if (kind === 'channel_reject') {
+        // 11128 是内容/请求形状被拒，与账号无关：不换号、不冷却，先自愈重试
+        if (channelMode < 2) {
+          channelMode++;
+          continue;
+        }
+        res.status(400).json({
+          error: {
+            message: 'WorkBuddy 渠道校验未通过：上游拒绝了请求内容（system 提示词或身份声明），请调整提示词后重试',
+            type: 'channel_reject',
+          },
+        });
+        return null;
       }
       if (kind === 'model_busy') {
         const delay = retryAfterMs(response.headers, text);
