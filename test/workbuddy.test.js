@@ -328,7 +328,7 @@ test('国际版完整流程：需要地区 → 提交地区 → 试用激活 →
       assert.equal(req.headers['x-user-id'], 'global-user-1');
       return sendJson(res, 200, { code: 0 });
     }
-    if (req.method === 'GET' && req.url === '/v2/enterprises/personal/models') {
+    if (req.method === 'GET' && req.url === '/v3/config') {
       return sendJson(res, 200, {
         code: 0,
         data: {
@@ -447,18 +447,40 @@ test('国内版模型目录：/v3/config 解析与过滤规则', async (t) => {
   assert.deepEqual(fallback.map((m) => m.id), ['fallback-model']);
 });
 
-test('国际版模型目录：/v2/enterprises/personal/models + 状态汇总', async (t) => {
+test('国际版模型目录：/v3/config 双通道合并 + 单通道降级 + 状态汇总', async (t) => {
   resetAccounts();
+  let failCli = false;
+  const uas = [];
   const mock = await startMock((req, res) => {
-    if (req.url === '/v2/enterprises/personal/models') {
+    if (req.url === '/v3/config') {
       assert.equal(req.headers.authorization, 'Bearer cat-g-at');
-      assert.equal(req.headers['x-codebuddy-request'], '1');
-      assert.equal(req.headers['accept-language'], 'en-US');
+      assert.equal(req.headers['x-user-id'], 'cat-global-user');
+      assert.equal(req.headers['x-product'], 'SaaS');
+      assert.equal(req.headers['x-requested-with'], 'XMLHttpRequest');
+      uas.push(req.headers['user-agent']);
+      if (req.headers['user-agent'] === 'CLI/2.63.2 CodeBuddy/2.63.2') {
+        if (failCli) return sendJson(res, 500, { code: 500 });
+        return sendJson(res, 200, {
+          code: 0,
+          data: {
+            models: [
+              { id: 'gpt-5.6-sol', maxInputTokens: 200000, maxOutputTokens: 16384, supportsImages: true },
+              { id: 'fast-model', maxInputTokens: 128000, maxOutputTokens: 8192 },
+              { id: 'default-model', maxInputTokens: 128000, maxOutputTokens: 8192 },
+            ],
+            agents: [{ name: 'cli', models: ['gpt-5.6-sol', 'fast-model', 'default-model'] }],
+          },
+        });
+      }
+      assert.equal(req.headers['user-agent'], 'WorkBuddy/5.8.3');
       return sendJson(res, 200, {
         code: 0,
         data: {
-          models: [{ id: 'gpt-5.6-sol', maxInputTokens: 200000, maxOutputTokens: 16384, supportsImages: true }],
-          agents: [{ name: 'cli', models: ['gpt-5.6-sol'] }],
+          models: [
+            { id: 'gpt-5.6-sol', maxInputTokens: 200000, maxOutputTokens: 16384, supportsImages: false },
+            { id: 'max-model', maxInputTokens: 128000, maxOutputTokens: 8192 },
+          ],
+          agents: [{ name: 'cli', models: ['gpt-5.6-sol', 'max-model'] }],
         },
       });
     }
@@ -475,13 +497,28 @@ test('国际版模型目录：/v2/enterprises/personal/models + 状态汇总', a
   await wb.refreshWorkbuddyModels();
 
   const status = wb.getWorkbuddyModelsStatus();
-  assert.equal(status.models.length, 1);
-  assert.equal(status.models[0].id, 'global:gpt-5.6-sol');
+  assert.deepEqual(status.models.map((m) => m.id), ['global:gpt-5.6-sol', 'global:fast-model', 'global:max-model']);
   assert.equal(status.models[0].source, 'workbuddy');
   assert.equal(status.models[0].provider, 'WorkBuddy 国际版');
   assert.equal(status.models[0].available, true);
+  // 同名模型以 CLI 名册为准
+  assert.equal(status.models[0].supportsImages, true);
   assert.deepEqual(status.errors, []);
-  assert.deepEqual(wb.getWorkbuddyModelIds(), [{ id: 'global:gpt-5.6-sol', owned_by: 'workbuddy' }]);
+  assert.deepEqual(wb.getWorkbuddyModelIds(), [
+    { id: 'global:gpt-5.6-sol', owned_by: 'workbuddy' },
+    { id: 'global:fast-model', owned_by: 'workbuddy' },
+    { id: 'global:max-model', owned_by: 'workbuddy' },
+  ]);
+  assert.ok(uas.includes('CLI/2.63.2 CodeBuddy/2.63.2'));
+  assert.ok(uas.includes('WorkBuddy/5.8.3'));
+
+  // CLI 通道失败时降级为桌面端名册
+  failCli = true;
+  const fallback = await wb.fetchWorkbuddyModels({
+    realm: 'global', uid: 'cat-global-user', accessToken: 'cat-g-at', refreshToken: 'cat-g-rt',
+    expiresAt: FUTURE, domain: 'www.workbuddy.ai',
+  });
+  assert.deepEqual(fallback.map((m) => m.id), ['gpt-5.6-sol', 'max-model']);
 
   assert.deepEqual(wb.resolveWorkbuddyModel('cn:glm-5.4'), { realm: 'cn', model: 'glm-5.4' });
   assert.deepEqual(wb.resolveWorkbuddyModel('global:gpt-5.6-sol'), { realm: 'global', model: 'gpt-5.6-sol' });

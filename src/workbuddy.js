@@ -37,15 +37,23 @@ export function workbuddyAccountKey(account) {
   return `wb:${realm}:${account?.uid || ''}`;
 }
 
-function realmConfig(realm) {
+/** 国际版网关：按账号登录域名切换 workbuddy.ai / codebuddy.ai（两者令牌不通用） */
+function globalBaseFor(account) {
+  if (process.env.WORKBUDDY_GLOBAL_BASE) return process.env.WORKBUDDY_GLOBAL_BASE.replace(/\/+$/, '');
+  const domain = String(account?.domain || '').trim().toLowerCase();
+  if (domain === 'codebuddy.ai' || domain.endsWith('.codebuddy.ai')) return 'https://www.codebuddy.ai';
+  return 'https://www.workbuddy.ai';
+}
+
+function realmConfig(realm, account) {
   if (realm === 'global') {
-    const base = (process.env.WORKBUDDY_GLOBAL_BASE || 'https://www.workbuddy.ai').replace(/\/+$/, '');
+    const base = globalBaseFor(account);
     return {
       realm: 'global',
       base,
-      origin: 'https://www.workbuddy.ai',
-      chatBase: (process.env.WORKBUDDY_GLOBAL_CHAT_BASE || 'https://www.workbuddy.ai').replace(/\/+$/, ''),
-      billingBase: (process.env.WORKBUDDY_GLOBAL_BILLING_BASE || 'https://www.workbuddy.ai').replace(/\/+$/, ''),
+      origin: process.env.WORKBUDDY_GLOBAL_BASE ? 'https://www.workbuddy.ai' : base,
+      chatBase: (process.env.WORKBUDDY_GLOBAL_CHAT_BASE || base).replace(/\/+$/, ''),
+      billingBase: (process.env.WORKBUDDY_GLOBAL_BILLING_BASE || base).replace(/\/+$/, ''),
     };
   }
   const base = (process.env.WORKBUDDY_CN_BASE || 'https://www.codebuddy.cn').replace(/\/+$/, '');
@@ -88,7 +96,7 @@ function isLoginOk(realm, code) {
 
 /** OAuth / 账号接口通用请求，返回 { code, msg, data } */
 async function oauthRequest(realm, method, path, { token = '', domain = '', body, proxyUrl, timeoutMs = 20000 } = {}) {
-  const cfg = realmConfig(realm);
+  const cfg = realmConfig(realm, { domain });
   const url = cfg.base + path;
   const headers = {
     'Content-Type': 'application/json',
@@ -162,7 +170,7 @@ export async function startWorkbuddyAuth(realm, { proxyUrl } = {}) {
 }
 
 async function fetchWorkbuddyProfile(realm, { state, accessToken, domain, proxyUrl }) {
-  const cfg = realmConfig(realm);
+  const cfg = realmConfig(realm, { domain });
   const query = `?state=${encodeURIComponent(state)}`;
   const paths = realm === 'cn'
     ? ['/v2/plugin/account', '/v2/plugin/login/account']
@@ -299,7 +307,7 @@ export async function completeWorkbuddyRegion(account, region, { proxyUrl } = {}
 /** 国际版一次性试用额度激活（幂等码 14051 视为已领取） */
 export async function claimWorkbuddyTrial(account, { proxyUrl } = {}) {
   if (account.realm !== 'global') return false;
-  const cfg = realmConfig('global');
+  const cfg = realmConfig('global', account);
   const headers = billingHeaders(account, cfg);
   let resp;
   try {
@@ -635,7 +643,7 @@ export function isWorkbuddyExpiringSoon(account, marginMs = 5 * 60 * 1000) {
 
 export async function refreshWorkbuddyAccount(account, { proxyUrl } = {}) {
   if (!account?.refreshToken) throw new WorkbuddyError('没有可用的 Refresh Token');
-  const cfg = realmConfig(account.realm);
+  const cfg = realmConfig(account.realm, account);
   let resp;
   try {
     resp = await fetch(`${cfg.chatBase}/v2/plugin/auth/token/refresh`, {
@@ -729,7 +737,7 @@ function parseModelCatalogResponse(raw, { cn }) {
   const agents = Array.isArray(data.agents) ? data.agents : [];
   const cliAgent = agents.find((agent) => agent && agent.name === 'cli');
   let cliIds = Array.isArray(cliAgent?.models) ? [...cliAgent.models] : [];
-  if (cn && cliIds.length === 0) cliIds = models.map((model) => model?.id);
+  if (cliIds.length === 0) cliIds = models.map((model) => model?.id);
   if (cliIds.length === 0) throw new WorkbuddyError('模型目录为空');
 
   const byId = new Map();
@@ -753,7 +761,8 @@ function parseModelCatalogResponse(raw, { cn }) {
     if (typeof id !== 'string') continue;
     const trimmed = id.trim();
     if (!trimmed || seen.has(trimmed)) continue;
-    if (cn && (trimmed === 'auto' || trimmed === 'default-model')) continue;
+    // 路由器别名（国内 auto / 国际 default-model）不是实际模型，两个地区都过滤
+    if (trimmed === 'auto' || trimmed === 'default-model') continue;
     seen.add(trimmed);
     const entry = byId.get(trimmed);
     if (!entry || entry.disabled) continue;
@@ -763,8 +772,8 @@ function parseModelCatalogResponse(raw, { cn }) {
   return out;
 }
 
-async function fetchModelsAt(account, path, { cn, proxyUrl }) {
-  const cfg = realmConfig(account.realm);
+async function fetchModelsAt(account, path, { cn, proxyUrl, userAgent } = {}) {
+  const cfg = realmConfig(account.realm, account);
   const headers = cn
     ? {
         'Origin': 'https://www.codebuddy.cn',
@@ -776,9 +785,9 @@ async function fetchModelsAt(account, path, { cn, proxyUrl }) {
         ...(account.uid && account.enterpriseId
           ? { 'X-Enterprise-Id': account.enterpriseId, 'X-Tenant-Id': account.enterpriseId }
           : {}),
+        'Authorization': `Bearer ${account.accessToken}`,
       }
-    : commonHeaders(account, cfg);
-  headers.Authorization = `Bearer ${account.accessToken}`;
+    : globalCatalogHeaders(account, userAgent || GLOBAL_CATALOG_CLI_UA);
   let resp;
   try {
     resp = await fetch(`${cfg.chatBase}${path}`, {
@@ -799,6 +808,68 @@ async function fetchModelsAt(account, path, { cn, proxyUrl }) {
   return parseModelCatalogResponse(raw, { cn });
 }
 
+// `/v3/config` 按 User-Agent 返回不同的产品配置：国际版 CLI 与桌面端名册互不包含
+const GLOBAL_CATALOG_CLI_UA = 'CLI/2.63.2 CodeBuddy/2.63.2';
+const GLOBAL_CATALOG_APP_UA = 'WorkBuddy/5.8.3';
+
+function globalCatalogHeaders(account, userAgent) {
+  const headers = {
+    'Authorization': `Bearer ${account.accessToken}`,
+    'Accept': 'application/json',
+    'X-Product': 'SaaS',
+    'X-Requested-With': 'XMLHttpRequest',
+    'Connection': 'close',
+    'User-Agent': userAgent,
+  };
+  // 身份头成组发送：只发 X-Enterprise-Id 不带 X-User-Id 会被答成空名册
+  if (account.uid) {
+    headers['X-User-Id'] = account.uid;
+    if (account.enterpriseId) {
+      headers['X-Enterprise-Id'] = account.enterpriseId;
+      headers['X-Tenant-Id'] = account.enterpriseId;
+    }
+  }
+  if (account.domain) headers['X-Domain'] = account.domain;
+  return headers;
+}
+
+function mergeModelRosters(primary, secondary) {
+  const seen = new Set(primary.map((model) => model.id));
+  const merged = [...primary];
+  for (const model of secondary) {
+    if (seen.has(model.id)) continue;
+    seen.add(model.id);
+    merged.push(model);
+  }
+  return merged;
+}
+
+async function fetchGlobalModels(account, { proxyUrl } = {}) {
+  let cliModels = null;
+  let cliError = null;
+  try {
+    cliModels = await fetchModelsAt(account, '/v3/config', {
+      cn: false, proxyUrl, userAgent: GLOBAL_CATALOG_CLI_UA,
+    });
+  } catch (error) {
+    cliError = error;
+  }
+  let appModels = null;
+  let appError = null;
+  try {
+    appModels = await fetchModelsAt(account, '/v3/config', {
+      cn: false, proxyUrl, userAgent: GLOBAL_CATALOG_APP_UA,
+    });
+  } catch (error) {
+    appError = error;
+  }
+  if (cliModels && appModels) return mergeModelRosters(cliModels, appModels);
+  if (cliModels) return cliModels;
+  if (appModels) return appModels;
+  const authError = [cliError, appError].find((error) => error && (error.status === 401 || error.status === 403));
+  throw authError || cliError || appError;
+}
+
 export async function fetchWorkbuddyModels(account, { proxyUrl } = {}) {
   const acct = { ...account };
   if (isWorkbuddyExpiringSoon(acct) && acct.refreshToken) {
@@ -806,7 +877,7 @@ export async function fetchWorkbuddyModels(account, { proxyUrl } = {}) {
     if (token) acct.accessToken = token;
   }
   if (acct.realm === 'global') {
-    return fetchModelsAt(acct, '/v2/enterprises/personal/models', { cn: false, proxyUrl });
+    return fetchGlobalModels(acct, { proxyUrl });
   }
   try {
     return await fetchModelsAt(acct, '/v3/config', { cn: true, proxyUrl });
@@ -1508,7 +1579,7 @@ function streamResponsesFormat(stream, res, { requestedModel, promptTokens, tool
 }
 
 async function sendUpstreamChat(account, payload, { signal } = {}) {
-  const cfg = realmConfig(account.realm);
+  const cfg = realmConfig(account.realm, account);
   const paths = account.realm === 'global'
     ? ['/console/chat/completions', '/v2/chat/completions']
     : ['/v2/chat/completions'];
