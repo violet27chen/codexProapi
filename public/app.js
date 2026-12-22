@@ -1228,6 +1228,15 @@ print(result.data[0].url)`;
             if (diff < 86400) return Math.round(diff / 3600) + '小时前';
             return d.toLocaleDateString('zh-CN');
         },
+        fmtLogTokens(l) {
+            const t = l && l.tokens;
+            if (!t) return '';
+            const parts = [];
+            if (t.in != null) parts.push('入 ' + t.in);
+            if (t.out != null) parts.push('出 ' + t.out);
+            if (t.total != null) parts.push('总 ' + t.total);
+            return parts.join(' / ');
+        },
         async copyTxt(txt) {
             try { await navigator.clipboard.writeText(txt); this.toast2('已复制', 'success'); } catch { this.toast2('复制失败', 'error'); }
         },

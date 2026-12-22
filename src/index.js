@@ -288,29 +288,57 @@ const requestLogs = [];
 const MAX_LOGS = 200;
 const LOG_PATHS = ['/health', '/v1/models', '/v1/chat/completions', '/v1/responses', '/v1/messages', '/chat/completions', '/responses'];
 
+function logTokens(usage) {
+  if (!usage || typeof usage !== 'object') return null;
+  const pick = (...keys) => {
+    for (const key of keys) {
+      const n = Number(usage[key]);
+      if (usage[key] !== null && usage[key] !== '' && Number.isFinite(n)) return n;
+    }
+    return undefined;
+  };
+  const input = pick('prompt_tokens', 'input_tokens', 'promptTokens', 'inputTokens');
+  const output = pick('completion_tokens', 'output_tokens', 'completionTokens', 'outputTokens');
+  const total = pick('total_tokens', 'totalTokens') ?? (input != null && output != null ? input + output : undefined);
+  if (input == null && output == null && total == null) return null;
+  return {
+    ...(input != null ? { in: input } : {}),
+    ...(output != null ? { out: output } : {}),
+    ...(total != null ? { total } : {}),
+  };
+}
+
 app.use((req, res, next) => {
   if (!LOG_PATHS.includes(req.path)) return next();
   const start = Date.now();
   res._logMeta = { time: new Date().toISOString(), method: req.method, path: req.path };
-  // 记录错误响应里的说明，日志页可直接看到 4xx/5xx 的原因
+  // 记录错误响应里的说明与类型，日志页可直接看到 4xx/5xx 的原因
   const originalJson = res.json.bind(res);
   res.json = (body) => {
     if (res.statusCode >= 400 && body && typeof body === 'object') {
       const err = body.error;
       const message = typeof err === 'string' ? err : (err && typeof err === 'object' ? err.message : '');
       if (message) res._logMeta.error = String(message).slice(0, 300);
+      const errorType = err && typeof err === 'object' ? (err.type || err.code) : '';
+      if (errorType) res._logMeta.errorType = String(errorType).slice(0, 80);
     }
     return originalJson(body);
   };
   res.on('finish', () => {
     const status = res.statusCode;
     const level = status >= 500 ? 'ERR' : status >= 400 ? 'WARN' : 'SUCCESS';
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    const model = typeof body.model === 'string' && body.model.trim() ? body.model.trim() : '';
+    const tokens = logTokens(res.locals.gatewayUsage);
     requestLogs.unshift({
       type: 'request',
       level,
       ...res._logMeta,
       status,
       ms: Date.now() - start,
+      ...(model ? { model } : {}),
+      ...(body.stream === true ? { stream: true } : {}),
+      ...(tokens ? { tokens } : {}),
     });
     if (requestLogs.length > MAX_LOGS) requestLogs.pop();
   });

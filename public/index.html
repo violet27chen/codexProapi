@@ -601,9 +601,9 @@ window.addEventListener('unhandledrejection', e => console.error('[PROMISE]', e.
         <div class="card">
           <div class="table-wrap">
             <table>
-              <thead><tr><th>时间</th><th>方法</th><th>路径</th><th>状态</th><th>耗时</th><th>说明</th></tr></thead>
+              <thead><tr><th>时间</th><th>方法</th><th>路径</th><th>状态</th><th>模型</th><th>账号</th><th>Token</th><th>耗时</th><th>说明</th></tr></thead>
               <tbody>
-                <tr x-show="filtLogs.length===0"><td colspan="6" class="empty">暂无日志</td></tr>
+                <tr x-show="filtLogs.length===0"><td colspan="9" class="empty">暂无日志</td></tr>
                 <template x-for="(l, idx) in filtLogs" :key="idx">
                   <tr>
                     <td class="mono text-dim text-xs" x-text="fmtTime(l.time, true)"></td>
@@ -612,8 +612,17 @@ window.addEventListener('unhandledrejection', e => console.error('[PROMISE]', e.
                     <td>
                       <span class="badge" :class="l.level==='SUCCESS'?'badge-ok':l.level==='WARN'?'badge-warn':'badge-err'" x-text="l.status||l.level"></span>
                     </td>
+                    <td class="mono text-xs">
+                      <span x-text="l.model||'—'"></span>
+                      <span class="badge badge-gray" x-show="l.stream" style="margin-left:4px">流式</span>
+                    </td>
+                    <td class="mono text-xs text-dim" x-text="l.account||'—'"></td>
+                    <td class="mono text-xs text-dim" x-text="fmtLogTokens(l)||'—'"></td>
                     <td class="text-muted" x-text="l.ms!=null?l.ms+'ms':''"></td>
-                    <td class="text-xs text-dim" x-text="l.error||''"></td>
+                    <td class="text-xs text-dim">
+                      <span x-text="l.error||''"></span>
+                      <span class="mono" x-show="l.errorType" x-text="l.errorType ? ' [' + l.errorType + ']' : ''"></span>
+                    </td>
                   </tr>
                 </template>
               </tbody>
