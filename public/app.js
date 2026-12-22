@@ -25,6 +25,7 @@ function app() {
         modelsLastProbed: 0,
         modelsCatalogError: '',
         providerCatalogErrors: [],
+        workbuddyCatalogErrors: [],
         modelsInProgress: false,
         logs: [],
         cfg: { default_model: '', token_refresh_interval_minutes: 60 },
@@ -41,8 +42,12 @@ function app() {
         revokingApiKey: null,
         showAdd: false,
         accountEditIndex: null,
+        accountEditType: 'codex',
         localCodexLoginStatus: { status: 'idle', message: '', output: '' },
-        af: { mode: 'json', name: '', authJson: '', access_token: '', account_id: '', refresh_token: '', proxy: '' },
+        af: { mode: 'json', realm: 'cn', name: '', authJson: '', access_token: '', account_id: '', refresh_token: '', proxy: '' },
+        wbLogin: { active: false, flowId: '', realm: 'cn', status: 'idle', message: '', auth_url: '', uid: '', nickname: '', countries: [], region: '', saving: false },
+        wbStarting: false,
+        wbTimer: null,
         showBatchImport: false,
         batchImportText: '',
         batchImportResults: null,
@@ -449,6 +454,7 @@ print(result.data[0].url)`;
             this.modelsLastProbed = status.lastProbed || 0;
             this.modelsCatalogError = status.catalogError || '';
             this.providerCatalogErrors = status.providerCatalogErrors || [];
+            this.workbuddyCatalogErrors = status.workbuddyCatalogErrors || [];
             this.modelsInProgress = status.inProgress === true;
         },
         async doRefreshModels(showToast = true) {
@@ -461,7 +467,7 @@ print(result.data[0].url)`;
                 if (r.ok) {
                     this.applyModelStatus(d);
                     if (showToast) {
-                        const partial = this.modelsCatalogError || this.providerCatalogErrors.length > 0;
+                        const partial = this.modelsCatalogError || this.providerCatalogErrors.length > 0 || this.workbuddyCatalogErrors.length > 0;
                         const summary = `可用 ${this.availableModelsCount}，不可用 ${this.unavailableModelsCount}，待确认 ${this.unknownModelsCount}`;
                         this.toast2(partial ? '部分目录读取失败。' + summary : '探测完成。' + summary, partial ? 'info' : 'success');
                     }
@@ -604,7 +610,8 @@ print(result.data[0].url)`;
         /* ── accounts ── */
         resetAddForm() {
             this.accountEditIndex = null;
-            this.af = { mode: 'json', name: '', authJson: '', access_token: '', account_id: '', refresh_token: '', proxy: '' };
+            this.accountEditType = 'codex';
+            this.af = { mode: 'json', realm: 'cn', name: '', authJson: '', access_token: '', account_id: '', refresh_token: '', proxy: '' };
         },
         startBrowserOAuthLogin() {
             // 在用户手势内同步开一个空白新标签页，避免被弹窗拦截；拿到授权 URL 后再赋址
@@ -643,6 +650,138 @@ print(result.data[0].url)`;
                     this.toast2('Codex 设备登录失败：' + (d.message || '未知'), 'error');
                 }
             } catch (_) {}
+        },
+        /* ── WorkBuddy 账号授权（浏览器登录）── */
+        startWorkbuddyLogin() {
+            // 在用户手势内同步开空白标签页，拿到授权链接后再赋址，避免被弹窗拦截
+            const win = window.open('', '_blank');
+            this.wbStarting = true;
+            (async () => {
+                try {
+                    const r = await fetch('/api/workbuddy/oauth', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ realm: this.af.realm || 'cn', proxy: this.af.proxy || undefined }),
+                    });
+                    const d = await r.json();
+                    if (!r.ok || !d.ok) {
+                        if (win) win.close();
+                        this.toast2('发起 WorkBuddy 授权失败：' + (d.error || r.status), 'error');
+                        return;
+                    }
+                    const flow = d.flow || {};
+                    this.wbLogin = {
+                        active: true,
+                        flowId: flow.id,
+                        realm: flow.realm || this.af.realm || 'cn',
+                        status: flow.status || 'waiting',
+                        message: flow.message || '',
+                        auth_url: flow.auth_url || '',
+                        uid: flow.uid || '',
+                        nickname: flow.nickname || '',
+                        countries: flow.countries || [],
+                        region: '',
+                        saving: false,
+                    };
+                    if (flow.auth_url) {
+                        if (win) win.location.href = flow.auth_url;
+                        else window.open(flow.auth_url, '_blank', 'noopener');
+                    } else if (win) win.close();
+                    this.showAdd = false;
+                    this.page = 'accounts';
+                    this.toast2('已在新标签页打开 WorkBuddy 授权页', 'info');
+                    this.scheduleWbPoll();
+                } catch (e) {
+                    if (win) win.close();
+                    this.toast2('发起 WorkBuddy 授权失败：' + e.message, 'error');
+                } finally {
+                    this.wbStarting = false;
+                }
+            })();
+        },
+        scheduleWbPoll(delay = 2500) {
+            if (this.wbTimer) clearTimeout(this.wbTimer);
+            this.wbTimer = setTimeout(() => { this.wbTimer = null; this.pollWbFlow(); }, delay);
+        },
+        async pollWbFlow() {
+            const id = this.wbLogin.flowId;
+            if (!id || !this.wbLogin.active) return;
+            if (!['waiting', 'retry', 'starting'].includes(this.wbLogin.status)) return;
+            try {
+                const r = await fetch('/api/workbuddy/oauth/' + encodeURIComponent(id));
+                const d = await r.json();
+                if (id !== this.wbLogin.flowId) return;
+                if (!r.ok || !d.ok) {
+                    this.wbLogin.status = 'failed';
+                    this.wbLogin.message = d.error || '授权状态读取失败';
+                    this.toast2('WorkBuddy 授权失败：' + this.wbLogin.message, 'error');
+                    return;
+                }
+                this.applyWbFlow(d.flow || {});
+            } catch (e) {
+                this.scheduleWbPoll(5000);
+            }
+        },
+        applyWbFlow(flow) {
+            const prev = this.wbLogin.status;
+            this.wbLogin.status = flow.status || this.wbLogin.status;
+            this.wbLogin.message = flow.message || '';
+            if (flow.auth_url) this.wbLogin.auth_url = flow.auth_url;
+            if (flow.uid) this.wbLogin.uid = flow.uid;
+            if (flow.nickname) this.wbLogin.nickname = flow.nickname;
+            if (flow.countries) this.wbLogin.countries = flow.countries;
+            if (flow.status === 'complete') {
+                if (prev !== 'complete') {
+                    this.toast2(flow.message || 'WorkBuddy 账号已添加', 'success');
+                    this.wbLogin.active = false;
+                    this.wbLogin.countries = [];
+                    this.loadAccounts();
+                    this.loadModels();
+                }
+                return;
+            }
+            if (flow.status === 'failed') {
+                this.toast2('WorkBuddy 授权失败：' + (flow.message || '未知'), 'error');
+                return;
+            }
+            if (flow.status === 'needs_region') return;
+            this.scheduleWbPoll(flow.status === 'retry' ? 4000 : 2500);
+        },
+        reopenWbAuth() {
+            if (this.wbLogin.auth_url) window.open(this.wbLogin.auth_url, '_blank', 'noopener');
+        },
+        async submitWbRegion() {
+            if (this.wbLogin.saving) return;
+            if (!this.wbLogin.region) { this.toast2('请选择注册地区', 'error'); return; }
+            const id = this.wbLogin.flowId;
+            this.wbLogin.saving = true;
+            try {
+                const r = await fetch('/api/workbuddy/oauth/' + encodeURIComponent(id) + '/region', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ region: this.wbLogin.region }),
+                });
+                const d = await r.json();
+                if (!r.ok || !d.ok) {
+                    this.toast2('提交地区失败：' + (d.error || r.status), 'error');
+                    return;
+                }
+                this.applyWbFlow(d.flow || {});
+            } catch (e) {
+                this.toast2('提交地区失败：' + e.message, 'error');
+            } finally {
+                this.wbLogin.saving = false;
+            }
+        },
+        retryWbFlow() {
+            if (this.wbTimer) { clearTimeout(this.wbTimer); this.wbTimer = null; }
+            this.pollWbFlow();
+        },
+        async cancelWbLogin() {
+            const id = this.wbLogin.flowId;
+            if (this.wbTimer) { clearTimeout(this.wbTimer); this.wbTimer = null; }
+            this.wbLogin = { active: false, flowId: '', realm: 'cn', status: 'idle', message: '', auth_url: '', uid: '', nickname: '', countries: [], region: '', saving: false };
+            if (id) { try { await fetch('/api/workbuddy/oauth/' + encodeURIComponent(id), { method: 'DELETE' }); } catch {} }
         },
         async loadProviders() {
             try { const d = await (await fetch('/api/providers')).json(); this.providers = (d.providers || []).map((p, i) => ({ ...p, index: i })); } catch (_) {}
@@ -726,8 +865,10 @@ print(result.data[0].url)`;
         },
         editAccount(acc) {
             this.accountEditIndex = acc.index;
+            this.accountEditType = acc.type === 'workbuddy' ? 'workbuddy' : 'codex';
             this.af = {
                 mode: 'manual',
+                realm: acc.realm || 'cn',
                 name: acc.name || '',
                 authJson: '',
                 access_token: '',
@@ -742,13 +883,15 @@ print(result.data[0].url)`;
             try {
                 let body;
                 if (this.accountEditIndex !== null) {
-                    body = {
-                        name: this.af.name,
-                        access_token: this.af.access_token || undefined,
-                        account_id: this.af.account_id,
-                        refresh_token: this.af.refresh_token || undefined,
-                        proxy: this.af.proxy,
-                    };
+                    body = this.accountEditType === 'workbuddy'
+                        ? { name: this.af.name, proxy: this.af.proxy }
+                        : {
+                            name: this.af.name,
+                            access_token: this.af.access_token || undefined,
+                            account_id: this.af.account_id,
+                            refresh_token: this.af.refresh_token || undefined,
+                            proxy: this.af.proxy,
+                        };
                 } else if (this.af.mode === 'json') {
                     if (!this.af.authJson.trim()) { this.toast2('请粘贴 auth.json 内容', 'error'); return; }
                     body = { name: this.af.name || undefined, authJson: this.af.authJson, proxy: this.af.proxy || undefined };
@@ -1008,7 +1151,7 @@ print(result.data[0].url)`;
             return this.modelQuotaIsEmpty(model) ? false : model.available;
         },
         modelQuotaIsEmpty(model) {
-            if (model.source === 'provider') return false;
+            if (model.source === 'provider' || model.source === 'workbuddy') return false;
             const quotaEntries = [];
             for (const usage of this.usageData) {
                 for (const quota of usage.model_quotas || []) {

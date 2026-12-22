@@ -39,3 +39,6 @@ web-design-engineer
 
 # Superpowers brainstorming local mockups
 .superpowers/
+
+# 工作区本地记忆/日志（不提交）
+.workbuddy-ai/

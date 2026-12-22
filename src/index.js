@@ -26,7 +26,27 @@ import {
   updateAccount,
   setAccountBlocked,
   exportAccounts,
+  getAccountType,
+  updateWorkbuddyAccount,
+  loadWorkbuddyAccounts,
 } from './accounts.js';
+import {
+  startWorkbuddyFlow,
+  beginWorkbuddyFlow,
+  pollWorkbuddyFlow,
+  completeWorkbuddyFlowRegion,
+  cancelWorkbuddyFlow,
+  getWorkbuddyModelIds,
+  getWorkbuddyModelsStatus,
+  getWorkbuddyDefaultModel,
+  refreshWorkbuddyModels,
+  invalidateWorkbuddyModels,
+  initialWorkbuddyProbe,
+  checkWorkbuddyAccountsHealth,
+  resolveWorkbuddyModel,
+  handleWorkbuddyChat,
+  workbuddyAccountKey,
+} from './workbuddy.js';
 import { hydrateFromCloud, saveJsonState, initPersistTimers } from './persist.js';
 import {
   listProvidersForApi, addProvider, updateProvider, deleteProvider,
@@ -184,7 +204,7 @@ function withDefaultModel(body) {
   const configuredModel = loadConfig().default_model;
   return {
     ...(body && typeof body === 'object' ? body : {}),
-    model: requestedModel || configuredModel || getDefaultChatModel(),
+    model: requestedModel || configuredModel || getDefaultChatModel() || getWorkbuddyDefaultModel(),
   };
 }
 
@@ -450,21 +470,32 @@ async function tryRouteToProvider(body, res) {
   return true;
 }
 
+// 若 model 带 `cn:` / `global:` 前缀，转发到对应地区的 WorkBuddy 账号池；命中返回 true
+async function tryRouteToWorkbuddy(body, res, responseFormat = 'chat.completion') {
+  if (!resolveWorkbuddyModel(body.model)) return false;
+  const used = await handleWorkbuddyChat(body, res, { responseFormat });
+  if (used && res._logMeta) res._logMeta.account = used.name || used.uid;
+  return true;
+}
+
 app.get('/v1/models', (req, res) => {
   const codex = getAvailableModelsOpenAI();
   const extra = listProviderModelIds().map((m) => ({ id: m.id, object: 'model', created: 1687882411, owned_by: m.owned_by }));
-  res.json({ object: 'list', data: [...codex, ...extra] });
+  const workbuddy = getWorkbuddyModelIds().map((m) => ({ id: m.id, object: 'model', created: 1687882411, owned_by: m.owned_by }));
+  res.json({ object: 'list', data: [...codex, ...extra, ...workbuddy] });
 });
 
 function combinedModelStatus() {
   const codex = getModelsStatus();
   const providers = getProviderModelsStatus();
+  const workbuddy = getWorkbuddyModelsStatus();
   return {
     ...codex,
-    models: [...codex.models, ...providers.models],
-    lastProbed: Math.max(codex.lastProbed, providers.lastProbed),
-    inProgress: codex.inProgress || providers.inProgress,
+    models: [...codex.models, ...providers.models, ...workbuddy.models],
+    lastProbed: Math.max(codex.lastProbed, providers.lastProbed, workbuddy.lastProbed),
+    inProgress: codex.inProgress || providers.inProgress || workbuddy.inProgress,
     providerCatalogErrors: providers.errors,
+    workbuddyCatalogErrors: workbuddy.errors,
   };
 }
 
@@ -473,7 +504,7 @@ app.get('/api/models', (req, res) => res.json(combinedModelStatus()));
 let modelRefresh = null;
 app.post('/api/models/refresh', async (req, res) => {
   try {
-    modelRefresh ??= Promise.all([refreshModels(), refreshProviderModels()]).finally(() => { modelRefresh = null; });
+    modelRefresh ??= Promise.all([refreshModels(), refreshProviderModels(), refreshWorkbuddyModels()]).finally(() => { modelRefresh = null; });
     await modelRefresh;
     res.json({ ok: true, ...combinedModelStatus() });
   } catch (e) {
@@ -483,11 +514,48 @@ app.post('/api/models/refresh', async (req, res) => {
 
 app.get('/api/accounts/health', async (req, res) => {
   try {
-    const accounts = await checkAllAccountsHealth();
-    res.json({ accounts });
+    const [accounts, workbuddyAccounts] = await Promise.all([
+      checkAllAccountsHealth(),
+      checkWorkbuddyAccountsHealth(),
+    ]);
+    res.json({ accounts: [...accounts, ...workbuddyAccounts] });
   } catch (e) {
     res.status(500).json({ error: e.message });
   }
+});
+
+// ── WorkBuddy 账号授权（浏览器登录：国内版 / 国际版）──
+app.post('/api/workbuddy/oauth', async (req, res) => {
+  try {
+    const realm = req.body?.realm;
+    const proxy = typeof req.body?.proxy === 'string' ? req.body.proxy.trim() : '';
+    const flow = startWorkbuddyFlow(realm, { proxyUrl: proxy || undefined });
+    const view = await beginWorkbuddyFlow(flow.id);
+    res.json({ ok: true, flow: view });
+  } catch (e) {
+    res.status(400).json({ error: e.message });
+  }
+});
+app.get('/api/workbuddy/oauth/:id', async (req, res) => {
+  try {
+    const flow = await pollWorkbuddyFlow(req.params.id);
+    if (flow.status === 'complete') await refreshWorkbuddyModels().catch(() => {});
+    res.json({ ok: true, flow });
+  } catch (e) {
+    res.status(404).json({ error: e.message });
+  }
+});
+app.post('/api/workbuddy/oauth/:id/region', async (req, res) => {
+  try {
+    const flow = await completeWorkbuddyFlowRegion(req.params.id, String(req.body?.region || ''));
+    if (flow.status === 'complete') await refreshWorkbuddyModels().catch(() => {});
+    res.json({ ok: true, flow });
+  } catch (e) {
+    res.status(400).json({ error: e.message });
+  }
+});
+app.delete('/api/workbuddy/oauth/:id', (req, res) => {
+  res.json(cancelWorkbuddyFlow(req.params.id));
 });
 
 // ── 提供商（多上游聚合）──
@@ -542,6 +610,7 @@ app.post('/api/providers/:index/test', async (req, res) => {
 app.post('/v1/chat/completions', async (req, res) => {
   const body = withDefaultModel(req.body);
   if (!body.model) return res.status(503).json({ error: '暂无可用模型，请先添加账号并刷新模型目录' });
+  if (await tryRouteToWorkbuddy(body, res)) return;
   if (await tryRouteToProvider(body, res)) return;
   const { accounts } = listAccountsForApi();
   const accountCount = loadAccountsForProxy().length || 1;
@@ -564,6 +633,7 @@ app.post('/v1/responses', async (req, res) => {
   }
   body = withDefaultModel(body);
   if (!body.model) return res.status(503).json({ error: '暂无可用模型，请先添加账号并刷新模型目录' });
+  if (await tryRouteToWorkbuddy(body, res, 'response')) return;
   if (await tryRouteToProvider(body, res)) return;
   if (body.messages.length === 0) {
     return res.status(400).json({
@@ -583,6 +653,7 @@ app.post('/v1/responses', async (req, res) => {
 app.post('/chat/completions', async (req, res) => {
   const body = withDefaultModel(req.body);
   if (!body.model) return res.status(503).json({ error: '暂无可用模型，请先添加账号并刷新模型目录' });
+  if (await tryRouteToWorkbuddy(body, res)) return;
   if (await tryRouteToProvider(body, res)) return;
   const { accounts } = listAccountsForApi();
   const accountCount = loadAccountsForProxy().length || 1;
@@ -598,6 +669,7 @@ app.post('/chat/completions', async (req, res) => {
 app.post('/v1/messages', async (req, res) => {
   const body = withDefaultModel(normalizeClaudeMessagesRequest(req.body));
   if (!body.model) return res.status(503).json({ error: '暂无可用模型，请先添加账号并刷新模型目录' });
+  if (await tryRouteToWorkbuddy(body, res)) return;
   if (await tryRouteToProvider(body, res)) return;
   if (!Array.isArray(body.messages) || body.messages.length === 0) {
     return res.status(400).json({ error: 'messages 不能为空' });
@@ -614,8 +686,18 @@ app.post('/v1/messages', async (req, res) => {
 
 // 兼容将 Base URL 设为根且请求 /responses 的客户端（如部分 ChatGPT 风格客户端）
 app.post('/responses', async (req, res) => {
-  const body = withDefaultModel(req.body);
+  let body = withDefaultModel(req.body);
   if (!body.model) return res.status(503).json({ error: '暂无可用模型，请先添加账号并刷新模型目录' });
+  if (resolveWorkbuddyModel(body.model) && !Array.isArray(body.messages)) {
+    try {
+      body = { ...normalizeOpenAIResponsesRequest(body), model: body.model };
+    } catch (error) {
+      return res.status(400).json({
+        error: { message: error.message, type: 'invalid_request_error', code: 'invalid_input' },
+      });
+    }
+  }
+  if (await tryRouteToWorkbuddy(body, res, 'response')) return;
   if (await tryRouteToProvider(body, res)) return;
   const { accounts } = listAccountsForApi();
   const accountCount = loadAccountsForProxy().length || 1;
@@ -683,6 +765,19 @@ app.get('/api/usage', async (req, res) => {
         return { ...accountUsage, quota: null, quota_error: error.message };
       }
     }));
+    // WorkBuddy 账号：仅统计本地累计 token（上游不提供 Codex 风格配额）
+    for (const account of loadWorkbuddyAccounts({ includeBlocked: true })) {
+      const key = workbuddyAccountKey(account);
+      result.push({
+        index: account.index,
+        type: 'workbuddy',
+        accountIdMask: `${account.uid.slice(0, 8)}…`,
+        remaining_pct: getRemainingPct(key),
+        used_tokens: getUsedTokens(key),
+        quota_tokens: QUOTA,
+        quota: null,
+      });
+    }
     res.json({ accounts: result });
   } catch (e) {
     res.status(500).json({ error: e.message });
@@ -803,8 +898,13 @@ app.get('/api/accounts/local-login', (req, res) => {
 
 app.delete('/api/accounts/:index', (req, res) => {
   try {
+    const type = getAccountType(req.params.index);
     deleteAccount(req.params.index);
     refreshAuthProvider();
+    if (type === 'workbuddy') {
+      invalidateWorkbuddyModels();
+      void refreshWorkbuddyModels().catch(() => {});
+    }
     res.json({ ok: true });
   } catch (e) {
     res.status(500).json({ error: e.message });
@@ -821,11 +921,17 @@ app.put('/api/accounts/:index/proxy', (req, res) => {
   }
 });
 
-app.put('/api/accounts/:index/blocked', (req, res) => {
+app.put('/api/accounts/:index/blocked', async (req, res) => {
   try {
+    const type = getAccountType(req.params.index);
     const result = setAccountBlocked(req.params.index, req.body?.blocked);
     refreshAuthProvider();
-    invalidateModels();
+    if (type === 'workbuddy') {
+      invalidateWorkbuddyModels();
+      if (!req.body?.blocked) await refreshWorkbuddyModels().catch(() => {});
+    } else {
+      invalidateModels();
+    }
     res.json(result);
   } catch (e) {
     res.status(400).json({ error: e.message });
@@ -834,6 +940,14 @@ app.put('/api/accounts/:index/blocked', (req, res) => {
 
 app.put('/api/accounts/:index', (req, res) => {
   try {
+    if (getAccountType(req.params.index) === 'workbuddy') {
+      updateWorkbuddyAccount(req.params.index, {
+        name: req.body?.name,
+        proxy: req.body?.proxy,
+      });
+      res.json({ ok: true });
+      return;
+    }
     updateAccount(req.params.index, req.body || {});
     refreshAuthProvider();
     res.json({ ok: true });
@@ -1039,6 +1153,7 @@ function startServer() {
     }
   }
   initialProbe();
+  initialWorkbuddyProbe();
   // 启动 Token 自动刷新定时器，刷新完成后重建认证闭包使新 token 生效
   const cfg = loadConfig();
   if (cfg.has_legacy_api_key) saveConfig(cfg);

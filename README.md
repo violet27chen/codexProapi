@@ -137,6 +137,19 @@ Located on the Accounts page under the "Batch Import" button.
 
 ---
 
+## WorkBuddy Accounts
+
+Besides Codex accounts, the service can also connect WorkBuddy / CodeBuddy accounts and route chat requests to WorkBuddy models:
+
+- **Browser authorization**: open "Accounts -> + Add Account -> WorkBuddy Login", pick the China edition (codebuddy.cn) or Global edition (workbuddy.ai) and click "Start WorkBuddy Authorization". The page polls automatically and adds the account once login completes. Global accounts that require a registration region will prompt for it, then finish activation and claim the one-time trial credit automatically.
+- **Model routing**: models are prefixed with `cn:` / `global:` (for example `cn:glm-5.4`, `global:gpt-5.6-sol`). The model catalog is fetched dynamically from WorkBuddy and shown on the Models page and in `/v1/models`; all other models keep using Codex accounts or upstream providers.
+- **API compatibility**: `/v1/chat/completions`, `/chat/completions`, `/v1/responses`, `/responses` and `/v1/messages` all accept WorkBuddy models, with streaming, tool calls, reasoning content and usage tracking.
+- **Account management**: WorkBuddy accounts share the account list with Codex accounts and support blocking, deleting, renaming and per-account proxies. Token auto-refresh uses the region-specific refresh endpoint, and upstream `14003` (model busy) only cools down that account+model pair and returns `429` with `Retry-After`.
+
+> WorkBuddy refresh tokens are not interchangeable with OpenAI tokens and are excluded from Codex batch export.
+
+---
+
 ## Troubleshooting
 
 ### Region not supported or access_denied when logging in

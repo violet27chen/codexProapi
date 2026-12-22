@@ -133,6 +133,19 @@ curl http://localhost:1455/v1/responses \
 
 ---
 
+## WorkBuddy 账号接入
+
+除 Codex 账号外，本服务也支持接入 WorkBuddy / CodeBuddy 账号，使用 WorkBuddy 的模型额度进行对话：
+
+- **浏览器授权**：在「接入管理 → + 添加账号 → WorkBuddy 登录」选择国内版（codebuddy.cn）或国际版（workbuddy.ai），点击「开始 WorkBuddy 授权」后在新标签页完成登录，页面会自动轮询并在授权成功后添加账号。国际版首次登录如提示需要注册地区，按页面提示选择地区即可自动完成激活与一次性试用额度领取。
+- **模型路由**：模型名以 `cn:` / `global:` 前缀区分地区，例如 `cn:glm-5.4`、`global:gpt-5.6-sol`。模型目录会从 WorkBuddy 上游动态获取并显示在模型页与 `/v1/models` 中；其余模型继续走 Codex 账号或上游提供商。
+- **接口兼容**：`/v1/chat/completions`、`/chat/completions`、`/v1/responses`、`/responses`、`/v1/messages` 均支持 WorkBuddy 模型，支持流式、工具调用、reasoning 内容与用量统计。
+- **账号管理**：WorkBuddy 账号与 Codex 账号在账号列表中统一展示，可单独屏蔽、删除、修改名称、绑定独立代理；Token 自动刷新会按地区调用对应的刷新接口；上游返回 14003（模型繁忙）时仅冷却该账号的该模型并返回 `429` + `Retry-After`。
+
+> WorkBuddy 账号的 Refresh Token 与 OpenAI 不通用，不会出现在 Codex 账号的批量导出中。
+
+---
+
 ## 常见问题排查
 
 ### 登录时提示「地区限制」或 access_denied

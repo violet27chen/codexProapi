@@ -12,6 +12,7 @@ import { join, dirname } from 'path';
 import { fileURLToPath } from 'url';
 import { refreshTokenForAccount } from './tokenRefresh.js';
 import { unmarkAccountUnavailable } from './accountStatus.js';
+import { refreshWorkbuddyAccountByIndex, workbuddyAccountKey } from './workbuddy.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const DATA_DIR = process.env.CODEX_DATA_DIR || join(__dirname, '..', 'data');
@@ -60,8 +61,12 @@ export async function refreshAllAccounts() {
 
     for (let i = 0; i < list.length; i++) {
       const acc = list[i];
+      const isWorkbuddy = acc.type === 'workbuddy';
       const refreshToken = acc.refresh_token || acc.tokens?.refresh_token || null;
-      const accountId = acc.account_id || acc.tokens?.account_id || `idx-${i}`;
+      const workbuddyKey = isWorkbuddy ? workbuddyAccountKey({ realm: acc.realm, uid: acc.uid }) : '';
+      const accountId = isWorkbuddy
+        ? workbuddyKey
+        : (acc.account_id || acc.tokens?.account_id || `idx-${i}`);
       const mask = accountId.length > 12 ? accountId.slice(0, 12) + '…' : accountId;
 
       if (acc.blocked === true) {
@@ -76,7 +81,10 @@ export async function refreshAllAccounts() {
         continue;
       }
       try {
-        const newToken = await refreshTokenForAccount(i);
+        // WorkBuddy 账号走各自地区的刷新接口；Codex 账号走 OpenAI OAuth
+        const newToken = isWorkbuddy
+          ? await refreshWorkbuddyAccountByIndex(i)
+          : await refreshTokenForAccount(i);
         if (newToken) {
           // 刷新成功 → 清除"不可用"标记，让该账号获得重试机会
           unmarkAccountUnavailable(accountId);
