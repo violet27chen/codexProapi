@@ -89,13 +89,14 @@ window.addEventListener('unhandledrejection', e => console.error('[PROMISE]', e.
       <div class="workspace-tools" x-show="page!=='dashboard'" x-cloak>
         <nav class="section-switch" x-show="section==='accounts'" aria-label="接入管理视图">
           <button type="button" :aria-current="page==='accounts' ? 'page' : null" @click="navigate('accounts')">Codex 账号</button>
+          <button type="button" :aria-current="page==='workbuddy' ? 'page' : null" @click="navigate('workbuddy')">WorkBuddy 账号</button>
           <button type="button" :aria-current="page==='providers' ? 'page' : null" @click="navigate('providers')">上游提供商</button>
         </nav>
         <nav class="section-switch" x-show="section==='usage'" aria-label="用量与日志视图">
           <button type="button" :aria-current="page==='usage' ? 'page' : null" @click="navigate('usage')">用量与配额</button>
           <button type="button" :aria-current="page==='logs' ? 'page' : null" @click="navigate('logs')">请求日志</button>
         </nav>
-        <div class="header-actions" x-show="['accounts','models','providers','logs','settings'].includes(page)" x-cloak>
+        <div class="header-actions" x-show="['accounts','workbuddy','models','providers','logs','settings'].includes(page)" x-cloak>
           <!-- accounts actions -->
           <div class="account-actions" x-show="page==='accounts'">
             <button type="button" class="btn" @click="checkAccountsHealth()" :class="{'btn-loading':loading.health}">
@@ -111,6 +112,14 @@ window.addEventListener('unhandledrejection', e => console.error('[PROMISE]', e.
             <input type="file" accept=".txt,text/plain" x-ref="importFileInput" @change="importAccountsFile($event)" style="display:none">
             <button type="button" class="btn" @click="exportAccounts()" :class="{'btn-loading':loading.exportAccounts}">导出账号</button>
             <button type="button" class="btn btn-primary" @click="showAdd=true; resetAddForm()">+ 添加账号</button>
+          </div>
+          <!-- workbuddy actions -->
+          <div class="account-actions" x-show="page==='workbuddy'">
+            <button type="button" class="btn" @click="checkAccountsHealth()" :class="{'btn-loading':loading.health}">
+              <svg x-show="loading.health" class="spin" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 11-6.22-8.56"/></svg>
+              健康检查
+            </button>
+            <button type="button" class="btn btn-primary" @click="openWbAdd()">+ 添加 WorkBuddy 账号</button>
           </div>
           <!-- models actions -->
           <div x-show="page==='models'">
@@ -139,7 +148,7 @@ window.addEventListener('unhandledrejection', e => console.error('[PROMISE]', e.
         <div class="stats-grid">
           <button type="button" class="stat-card metric-link" @click="navigate('accounts')">
             <span class="stat-label">Codex 账号<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 20v-2a4 4 0 014-4h5a4 4 0 014 4v2 M9.5 3a4 4 0 100 8 4 4 0 000-8 M17 5a3 3 0 010 6m1 4a4 4 0 013 4"/></svg></span>
-            <span class="stat-value" x-text="accounts.length"></span>
+            <span class="stat-value" x-text="codexAccounts.length"></span>
           </button>
           <button type="button" class="stat-card metric-link" @click="navigate('logs')">
             <span class="stat-label">今日请求记录<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h4l3-8 5 16 3-8h5"/></svg></span>
@@ -248,6 +257,58 @@ window.addEventListener('unhandledrejection', e => console.error('[PROMISE]', e.
           <pre class="mono text-xs text-muted" x-show="localCodexLoginStatus.output" x-text="localCodexLoginStatus.output" style="white-space:pre-wrap; overflow-wrap:anywhere; max-height:180px; overflow:auto"></pre>
         </div>
 
+        <div class="card">
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>账号</th>
+                  <th>类型</th>
+                  <th>代理</th>
+                  <th>Token 到期</th>
+                  <th>状态</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr x-show="codexAccounts.length===0"><td colspan="7" class="empty">暂无 Codex 账号</td></tr>
+                <template x-for="(acc, idx) in codexAccounts" :key="acc.index">
+                  <tr>
+                    <td class="text-muted" x-text="acc.index+1"></td>
+                    <td>
+                      <div class="flex items-center gap-2">
+                        <span x-text="acc.name || ('账号 '+(acc.index+1))"></span>
+                        <span x-show="getAccountUsage(acc)?.is_member" class="badge badge-info" x-text="getAccountUsage(acc)?.plan_label"></span>
+                        <span x-show="acc.blocked" class="badge badge-err">已屏蔽</span>
+                      </div>
+                      <div class="mono text-dim text-xs" x-text="acc.accountIdMask||''"></div>
+                    </td>
+                    <td class="mono text-xs text-muted" x-text="acc.source||'—'"></td>
+                    <td class="mono text-xs">
+                      <span x-text="acc.proxyDisplay || '—'" :class="acc.proxyDisplay ? 'text-muted' : 'text-dim'"></span>
+                    </td>
+                    <td class="mono text-xs" x-text="acc.tokenExp ? fmtTime(acc.tokenExp, true) : '—'"></td>
+                    <td>
+                      <span x-show="accHealth[acc.accountIdMask]" class="badge" :class="accHealth[acc.accountIdMask]&&(accHealth[acc.accountIdMask].healthy?'badge-ok':'badge-err')" x-text="accHealth[acc.accountIdMask]&&(accHealth[acc.accountIdMask].healthy?'正常':accHealth[acc.accountIdMask].reason||'异常')"></span>
+                      <span x-show="!accHealth[acc.accountIdMask]" class="text-dim text-xs">—</span>
+                    </td>
+                    <td>
+                      <button type="button" class="btn btn-sm" @click="toggleAccountBlocked(acc)" x-text="acc.blocked ? '解除屏蔽' : '屏蔽'"></button>
+                      <button type="button" class="btn btn-sm" @click="editAccount(acc)">修改账号</button>
+                      <button type="button" class="btn btn-sm btn-danger" @click="delAcc(acc.index)">删除</button>
+                    </td>
+                  </tr>
+                </template>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- ════ WORKBUDDY ════ -->
+      <div class="content" x-show="page==='workbuddy'" x-cloak>
+        <p class="text-muted text-sm" style="margin-bottom:12px">WorkBuddy / CodeBuddy 账号独立于 Codex 账号管理：通过浏览器授权接入后，模型以 <span class="mono">cn:</span> / <span class="mono">global:</span> 前缀出现在「模型可用性」中，对话请求自动路由到对应地区的账号池。</p>
         <div class="card" x-show="wbLogin.active" style="margin-bottom:12px">
           <div class="card-title">
             <span x-text="wbLogin.realm==='global' ? 'WorkBuddy 国际版授权' : 'WorkBuddy 国内版授权'"></span>
@@ -281,7 +342,7 @@ window.addEventListener('unhandledrejection', e => console.error('[PROMISE]', e.
                 <tr>
                   <th>#</th>
                   <th>账号</th>
-                  <th>类型</th>
+                  <th>版本</th>
                   <th>代理</th>
                   <th>Token 到期</th>
                   <th>状态</th>
@@ -289,21 +350,21 @@ window.addEventListener('unhandledrejection', e => console.error('[PROMISE]', e.
                 </tr>
               </thead>
               <tbody>
-                <tr x-show="accounts.length===0"><td colspan="7" class="empty">暂无账号，点击右上角「+ 添加账号」接入 Codex 或 WorkBuddy 账号</td></tr>
-                <template x-for="(acc, idx) in accounts" :key="idx">
+                <tr x-show="workbuddyAccounts.length===0"><td colspan="7" class="empty">暂无 WorkBuddy 账号，点击右上角「+ 添加 WorkBuddy 账号」开始授权</td></tr>
+                <template x-for="(acc, idx) in workbuddyAccounts" :key="acc.index">
                   <tr>
                     <td class="text-muted" x-text="acc.index+1"></td>
                     <td>
                       <div class="flex items-center gap-2">
-                        <span x-text="acc.name || ('账号 '+(acc.index+1))"></span>
-                        <span x-show="acc.type==='workbuddy'" class="badge badge-info" x-text="acc.realmLabel || (acc.realm==='global'?'WorkBuddy 国际版':'WorkBuddy 国内版')"></span>
-                        <span x-show="getAccountUsage(acc)?.is_member" class="badge badge-info" x-text="getAccountUsage(acc)?.plan_label"></span>
+                        <span x-text="acc.name || acc.nickname || ('WorkBuddy ' + (acc.uid || '').slice(0, 8))"></span>
                         <span x-show="acc.activationPending" class="badge badge-gray">待激活</span>
                         <span x-show="acc.blocked" class="badge badge-err">已屏蔽</span>
                       </div>
-                      <div class="mono text-dim text-xs" x-text="acc.accountIdMask||''"></div>
+                      <div class="mono text-dim text-xs" x-text="acc.uid || acc.accountIdMask || ''"></div>
                     </td>
-                    <td class="mono text-xs text-muted" x-text="acc.source||'—'"></td>
+                    <td>
+                      <span class="badge badge-info" x-text="acc.realmLabel || (acc.realm==='global'?'WorkBuddy 国际版':'WorkBuddy 国内版')"></span>
+                    </td>
                     <td class="mono text-xs">
                       <span x-text="acc.proxyDisplay || '—'" :class="acc.proxyDisplay ? 'text-muted' : 'text-dim'"></span>
                     </td>
@@ -314,7 +375,7 @@ window.addEventListener('unhandledrejection', e => console.error('[PROMISE]', e.
                     </td>
                     <td>
                       <button type="button" class="btn btn-sm" @click="toggleAccountBlocked(acc)" x-text="acc.blocked ? '解除屏蔽' : '屏蔽'"></button>
-                      <button type="button" class="btn btn-sm" @click="editAccount(acc)">修改账号</button>
+                      <button type="button" class="btn btn-sm" @click="editWbAccount(acc)">修改</button>
                       <button type="button" class="btn btn-sm btn-danger" @click="delAcc(acc.index)">删除</button>
                     </td>
                   </tr>
@@ -688,7 +749,7 @@ window.addEventListener('unhandledrejection', e => console.error('[PROMISE]', e.
   <div class="overlay" x-show="showAdd" x-cloak @keydown.escape.window="showAdd=false">
     <div class="modal" @click.stop>
       <div class="modal-header">
-        <span class="modal-title" x-text="accountEditIndex !== null ? '修改账号' : '添加账号'"></span>
+        <span class="modal-title" x-text="accountEditIndex !== null ? '修改 Codex 账号' : '添加 Codex 账号'"></span>
         <button type="button" class="modal-close" aria-label="关闭" @click="showAdd=false">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
         </button>
@@ -697,29 +758,14 @@ window.addEventListener('unhandledrejection', e => console.error('[PROMISE]', e.
         <button type="button" class="tab-item" :aria-pressed="af.mode==='browser'" :class="af.mode==='browser'&&'active'" @click="af.mode='browser'">浏览器登录</button>
         <button type="button" class="tab-item" :aria-pressed="af.mode==='json'" :class="af.mode==='json'&&'active'" @click="af.mode='json'">粘贴 auth.json</button>
         <button type="button" class="tab-item" :aria-pressed="af.mode==='manual'" :class="af.mode==='manual'&&'active'" @click="af.mode='manual'">手动填写</button>
-        <button type="button" class="tab-item" :aria-pressed="af.mode==='workbuddy'" :class="af.mode==='workbuddy'&&'active'" @click="af.mode='workbuddy'">WorkBuddy 登录</button>
       </div>
-      <div class="form-row" x-show="af.mode!=='browser' && af.mode!=='workbuddy'">
+      <div class="form-row" x-show="af.mode!=='browser'">
         <label class="form-label">账号名称（可选）</label>
         <input type="text" x-model="af.name" placeholder="如：账号 1">
       </div>
-      <div class="form-row" x-show="af.mode!=='browser' || accountEditType==='workbuddy'">
+      <div class="form-row" x-show="af.mode!=='browser'">
         <label class="form-label">代理 URL（可选）</label>
         <input type="text" class="mono" x-model="af.proxy" placeholder="如：http://127.0.0.1:7890">
-      </div>
-      <div x-show="af.mode==='workbuddy' && accountEditIndex===null">
-        <div class="form-row">
-          <label class="form-label">WorkBuddy 版本</label>
-          <select x-model="af.realm">
-            <option value="cn">国内版（codebuddy.cn / copilot.tencent.com）</option>
-            <option value="global">国际版（workbuddy.ai）</option>
-          </select>
-        </div>
-        <p class="text-muted text-sm" style="margin-bottom:10px">将打开 WorkBuddy 官方授权页完成登录，授权成功后自动添加账号并获取模型目录。国际版首次登录可能需要选择注册地区。</p>
-        <button type="button" class="btn btn-primary" @click="startWorkbuddyLogin()" :class="{'btn-dis':wbStarting}">
-          <svg x-show="wbStarting" class="spin" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 11-6.22-8.56"/></svg>
-          开始 WorkBuddy 授权
-        </button>
       </div>
       <button x-show="af.mode==='browser'" type="button" class="btn btn-primary" @click="startBrowserOAuthLogin()">登录 OpenAI</button>
       <div x-show="af.mode==='json'">
@@ -728,7 +774,7 @@ window.addEventListener('unhandledrejection', e => console.error('[PROMISE]', e.
           <textarea x-model="af.authJson" rows="5"></textarea>
         </div>
       </div>
-      <div x-show="af.mode==='manual' && accountEditType!=='workbuddy'">
+      <div x-show="af.mode==='manual'">
         <div class="form-row">
           <label class="form-label">Access Token</label>
           <input type="text" class="mono" x-model="af.access_token" :placeholder="accountEditIndex !== null ? '留空保持原值' : ''">
@@ -744,9 +790,67 @@ window.addEventListener('unhandledrejection', e => console.error('[PROMISE]', e.
       </div>
       <div class="modal-footer">
         <button type="button" class="btn" @click="showAdd=false">取消</button>
-        <button type="button" class="btn btn-primary" x-show="(af.mode!=='browser' && af.mode!=='workbuddy') || accountEditIndex!==null" @click="submitAdd()" :class="{'btn-dis':loading.addAcc}">
+        <button type="button" class="btn btn-primary" x-show="af.mode!=='browser' || accountEditIndex!==null" @click="submitAdd()" :class="{'btn-dis':loading.addAcc}">
           <svg x-show="loading.addAcc" class="spin" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 11-6.22-8.56"/></svg>
           <span x-text="accountEditIndex !== null ? '确认修改' : '确认添加'"></span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── ADD WORKBUDDY ACCOUNT MODAL ── -->
+  <div class="overlay" x-show="showWbAdd" x-cloak @keydown.escape.window="showWbAdd=false">
+    <div class="modal" @click.stop style="max-width:480px">
+      <div class="modal-header">
+        <span class="modal-title">添加 WorkBuddy 账号</span>
+        <button type="button" class="modal-close" aria-label="关闭" @click="showWbAdd=false">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="form-row">
+        <label class="form-label">WorkBuddy 版本</label>
+        <select x-model="wbAdd.realm">
+          <option value="cn">国内版（codebuddy.cn / copilot.tencent.com）</option>
+          <option value="global">国际版（workbuddy.ai）</option>
+        </select>
+      </div>
+      <div class="form-row">
+        <label class="form-label">代理 URL（可选）</label>
+        <input type="text" class="mono" x-model="wbAdd.proxy" placeholder="如：http://127.0.0.1:7890">
+      </div>
+      <p class="text-muted text-sm" style="margin-bottom:10px">将打开 WorkBuddy 官方授权页完成登录，授权成功后自动添加账号并获取模型目录。国际版首次登录可能需要选择注册地区。</p>
+      <div class="modal-footer">
+        <button type="button" class="btn" @click="showWbAdd=false">取消</button>
+        <button type="button" class="btn btn-primary" @click="startWorkbuddyLogin()" :class="{'btn-dis':wbStarting}">
+          <svg x-show="wbStarting" class="spin" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 11-6.22-8.56"/></svg>
+          开始 WorkBuddy 授权
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── EDIT WORKBUDDY ACCOUNT MODAL ── -->
+  <div class="overlay" x-show="showWbEdit" x-cloak @keydown.escape.window="showWbEdit=false">
+    <div class="modal" @click.stop style="max-width:480px">
+      <div class="modal-header">
+        <span class="modal-title">修改 WorkBuddy 账号</span>
+        <button type="button" class="modal-close" aria-label="关闭" @click="showWbEdit=false">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="form-row">
+        <label class="form-label">账号名称（可选）</label>
+        <input type="text" x-model="wbEdit.name" placeholder="如：WorkBuddy 账号 1">
+      </div>
+      <div class="form-row">
+        <label class="form-label">代理 URL（可选）</label>
+        <input type="text" class="mono" x-model="wbEdit.proxy" placeholder="如：http://127.0.0.1:7890">
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn" @click="showWbEdit=false">取消</button>
+        <button type="button" class="btn btn-primary" @click="submitWbEdit()" :class="{'btn-dis':wbEdit.saving}">
+          <svg x-show="wbEdit.saving" class="spin" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 11-6.22-8.56"/></svg>
+          保存
         </button>
       </div>
     </div>

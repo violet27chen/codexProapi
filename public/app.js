@@ -42,12 +42,15 @@ function app() {
         revokingApiKey: null,
         showAdd: false,
         accountEditIndex: null,
-        accountEditType: 'codex',
         localCodexLoginStatus: { status: 'idle', message: '', output: '' },
-        af: { mode: 'json', realm: 'cn', name: '', authJson: '', access_token: '', account_id: '', refresh_token: '', proxy: '' },
+        af: { mode: 'json', name: '', authJson: '', access_token: '', account_id: '', refresh_token: '', proxy: '' },
         wbLogin: { active: false, flowId: '', realm: 'cn', status: 'idle', message: '', auth_url: '', uid: '', nickname: '', countries: [], region: '', saving: false },
         wbStarting: false,
         wbTimer: null,
+        showWbAdd: false,
+        wbAdd: { realm: 'cn', proxy: '' },
+        showWbEdit: false,
+        wbEdit: { index: null, name: '', proxy: '', saving: false },
         showBatchImport: false,
         batchImportText: '',
         batchImportResults: null,
@@ -78,9 +81,15 @@ function app() {
 
         /* ── computed ── */
         get section() {
-            if (this.page === 'providers') return 'accounts';
+            if (this.page === 'providers' || this.page === 'workbuddy') return 'accounts';
             if (this.page === 'logs') return 'usage';
             return this.page;
+        },
+        get codexAccounts() {
+            return this.accounts.filter(acc => acc.type !== 'workbuddy');
+        },
+        get workbuddyAccounts() {
+            return this.accounts.filter(acc => acc.type === 'workbuddy');
         },
         get filtLogs() {
             return this.lf === 'all' ? this.logs : this.logs.filter(l => l.level === this.lf);
@@ -295,7 +304,7 @@ print(result.data[0].url)`;
         navigate(page) {
             this.page = page;
             this.menuOpen = false;
-            if (page === 'accounts') { this.loadAccounts(); this.loadUsage(); }
+            if (page === 'accounts' || page === 'workbuddy') { this.loadAccounts(); this.loadUsage(); }
             if (page === 'models' || page === 'settings') this.loadModels();
             if (page === 'providers') this.loadProviders();
             if (page === 'usage') {
@@ -610,8 +619,7 @@ print(result.data[0].url)`;
         /* ── accounts ── */
         resetAddForm() {
             this.accountEditIndex = null;
-            this.accountEditType = 'codex';
-            this.af = { mode: 'json', realm: 'cn', name: '', authJson: '', access_token: '', account_id: '', refresh_token: '', proxy: '' };
+            this.af = { mode: 'json', name: '', authJson: '', access_token: '', account_id: '', refresh_token: '', proxy: '' };
         },
         startBrowserOAuthLogin() {
             // 在用户手势内同步开一个空白新标签页，避免被弹窗拦截；拿到授权 URL 后再赋址
@@ -651,7 +659,35 @@ print(result.data[0].url)`;
                 }
             } catch (_) {}
         },
-        /* ── WorkBuddy 账号授权（浏览器登录）── */
+        /* ── WorkBuddy 账号授权（浏览器登录，独立于 Codex 账号）── */
+        openWbAdd() {
+            this.wbAdd = { realm: 'cn', proxy: '' };
+            this.showWbAdd = true;
+        },
+        editWbAccount(acc) {
+            this.wbEdit = { index: acc.index, name: acc.name || '', proxy: acc.proxy || '', saving: false };
+            this.showWbEdit = true;
+        },
+        async submitWbEdit() {
+            if (this.wbEdit.saving) return;
+            this.wbEdit.saving = true;
+            try {
+                const r = await fetch('/api/accounts/' + this.wbEdit.index, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ name: this.wbEdit.name, proxy: this.wbEdit.proxy }),
+                });
+                const d = await r.json();
+                if (!r.ok || d.error) { this.toast2('保存失败：' + (d.error || r.status), 'error'); return; }
+                this.toast2('WorkBuddy 账号已更新', 'success');
+                this.showWbEdit = false;
+                await this.loadAccounts();
+            } catch (e) {
+                this.toast2('保存失败：' + e.message, 'error');
+            } finally {
+                this.wbEdit.saving = false;
+            }
+        },
         startWorkbuddyLogin() {
             // 在用户手势内同步开空白标签页，拿到授权链接后再赋址，避免被弹窗拦截
             const win = window.open('', '_blank');
@@ -661,7 +697,7 @@ print(result.data[0].url)`;
                     const r = await fetch('/api/workbuddy/oauth', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ realm: this.af.realm || 'cn', proxy: this.af.proxy || undefined }),
+                        body: JSON.stringify({ realm: this.wbAdd.realm || 'cn', proxy: this.wbAdd.proxy || undefined }),
                     });
                     const d = await r.json();
                     if (!r.ok || !d.ok) {
@@ -673,7 +709,7 @@ print(result.data[0].url)`;
                     this.wbLogin = {
                         active: true,
                         flowId: flow.id,
-                        realm: flow.realm || this.af.realm || 'cn',
+                        realm: flow.realm || this.wbAdd.realm || 'cn',
                         status: flow.status || 'waiting',
                         message: flow.message || '',
                         auth_url: flow.auth_url || '',
@@ -687,8 +723,8 @@ print(result.data[0].url)`;
                         if (win) win.location.href = flow.auth_url;
                         else window.open(flow.auth_url, '_blank', 'noopener');
                     } else if (win) win.close();
-                    this.showAdd = false;
-                    this.page = 'accounts';
+                    this.showWbAdd = false;
+                    this.page = 'workbuddy';
                     this.toast2('已在新标签页打开 WorkBuddy 授权页', 'info');
                     this.scheduleWbPoll();
                 } catch (e) {
@@ -865,10 +901,8 @@ print(result.data[0].url)`;
         },
         editAccount(acc) {
             this.accountEditIndex = acc.index;
-            this.accountEditType = acc.type === 'workbuddy' ? 'workbuddy' : 'codex';
             this.af = {
                 mode: 'manual',
-                realm: acc.realm || 'cn',
                 name: acc.name || '',
                 authJson: '',
                 access_token: '',
@@ -883,15 +917,13 @@ print(result.data[0].url)`;
             try {
                 let body;
                 if (this.accountEditIndex !== null) {
-                    body = this.accountEditType === 'workbuddy'
-                        ? { name: this.af.name, proxy: this.af.proxy }
-                        : {
-                            name: this.af.name,
-                            access_token: this.af.access_token || undefined,
-                            account_id: this.af.account_id,
-                            refresh_token: this.af.refresh_token || undefined,
-                            proxy: this.af.proxy,
-                        };
+                    body = {
+                        name: this.af.name,
+                        access_token: this.af.access_token || undefined,
+                        account_id: this.af.account_id,
+                        refresh_token: this.af.refresh_token || undefined,
+                        proxy: this.af.proxy,
+                    };
                 } else if (this.af.mode === 'json') {
                     if (!this.af.authJson.trim()) { this.toast2('请粘贴 auth.json 内容', 'error'); return; }
                     body = { name: this.af.name || undefined, authJson: this.af.authJson, proxy: this.af.proxy || undefined };
