@@ -254,6 +254,10 @@ window.addEventListener('unhandledrejection', e => console.error('[PROMISE]', e.
       </div>
       <div class="content" x-show="page==='workbuddy'" x-cloak>
         <div class="card">
+          <div class="account-actions" style="margin-bottom:12px;">
+            <button type="button" class="btn" @click="checkAccountsHealth()" :class="{'btn-loading':loading.health}">健康检查</button>
+            <button type="button" class="btn btn-primary" @click="openWbAdd()">+ 添加 WorkBuddy 账号</button>
+          </div>
           <div class="table-wrap">
             <table class="records account-table">
               <thead>
