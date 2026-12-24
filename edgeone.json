@@ -4,11 +4,7 @@
   "outputDirectory": "./public",
   "cloudFunctions": {
     "nodejs": {
-      "maxDuration": 120,
-      "includeFiles": [
-        "src/**",
-        "public/**"
-      ]
+      "maxDuration": 120
     }
   }
 }

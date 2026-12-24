@@ -1,32 +1,24 @@
 /**
  * EdgeOne Makers Cloud Functions (Node.js) 入口
  *
- * 复用现有 src/index.js 中的 Express 实例，不启动 HTTP 监听端口，
- * 不启动 setInterval 常驻定时器，不影响本地 / Docker / Electron 运行模式。
+ * 使用静态 import 让构建器完整打包 src/ 及其 npm 依赖（express、undici 等）。
+ * serverlessEnv.js 必须放在第一行，确保其他模块读取 DATA_DIR 前已设为可写 /tmp 目录。
  */
+import '../src/serverlessEnv.js';
 import express from 'express';
-import { join } from 'path';
+import { hydrateFromCloud, flushPending, enabled as persistEnabled } from '../src/persist.js';
+import { app as coreApp, initServerlessState } from '../src/index.js';
 
-// 必须在动态导入业务模块前设置可写临时目录（Serverless 运行时代码目录只读）
-const dataDir = process.env.CODEX_DATA_DIR || '/tmp/codex-proapi-data';
-process.env.CODEX_DATA_DIR = dataDir;
-if (!process.env.CODEX_ACCOUNTS_FILE) {
-  process.env.CODEX_ACCOUNTS_FILE = join(dataDir, 'accounts.json');
-}
-
-let cached = null;
+let initialized = false;
 let initPromise = null;
 
 async function ensureReady() {
-  if (cached) return cached;
+  if (initialized) return;
   if (!initPromise) {
     initPromise = (async () => {
-      const [{ hydrateFromCloud, flushPending, enabled: persistEnabled }, { app: coreApp, initServerlessState }] =
-        await Promise.all([import('../src/persist.js'), import('../src/index.js')]);
       await hydrateFromCloud();
       initServerlessState();
-      cached = { coreApp, flushPending, persistEnabled };
-      return cached;
+      initialized = true;
     })().catch((err) => {
       initPromise = null;
       throw err;
@@ -42,7 +34,7 @@ app.set('trust proxy', true);
 
 app.use(async (req, res, next) => {
   try {
-    const { coreApp, flushPending, persistEnabled } = await ensureReady();
+    await ensureReady();
 
     // 在 Serverless 环境中，写操作返回响应前立即 flush 到 Supabase，避免函数冻结丢数据
     if (persistEnabled && MUTATING_METHODS.has(req.method)) {
