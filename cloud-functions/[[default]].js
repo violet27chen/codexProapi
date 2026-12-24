@@ -159,6 +159,13 @@ window.addEventListener('unhandledrejection', e => console.error('[PROMISE]', e.
           </button>
         </div>
       </div>
+      <div class="workspace-tools" x-show="section==='accounts'" x-cloak>
+        <nav class="section-switch" x-show="section==='accounts'" aria-label="接入管理视图">
+          <button type="button" :aria-current="page==='accounts' ? 'page' : null" @click="navigate('accounts')">Codex 账号</button>
+          <button type="button" :aria-current="page==='workbuddy' ? 'page' : null" @click="navigate('workbuddy')">WorkBuddy 账号</button>
+          <button type="button" :aria-current="page==='providers' ? 'page' : null" @click="navigate('providers')">上游提供商</button>
+        </nav>
+      </div>
       <div class="content dashboard" x-show="page==='dashboard'">
         <div class="panel-grid">
           <div class="stat-card">
@@ -193,81 +200,105 @@ window.addEventListener('unhandledrejection', e => console.error('[PROMISE]', e.
         </div>
       </div>
       <div class="content" x-show="page==='accounts'" x-cloak>
-        <div class="page-header">
-          <div class="section-switch">
-            <button type="button" :aria-pressed="page==='accounts'" :class="page==='accounts'&&'active'" @click="navigate('accounts')">Codex 账号</button>
-            <button type="button" :aria-pressed="page==='workbuddy'" :class="page==='workbuddy'&&'active'" @click="navigate('workbuddy')">WorkBuddy 账号</button>
-            <button type="button" :aria-pressed="page==='providers'" :class="page==='providers'&&'active'" @click="navigate('providers')">上游提供商</button>
-          </div>
-          <div class="account-actions">
+        <div class="card">
+          <div class="account-actions" style="margin-bottom:12px;">
             <button type="button" class="btn" :disabled="loading.exportAccounts" @click="exportAccounts()">导出账号</button>
             <button type="button" class="btn" :disabled="loading.importAccountsFile" @click="document.getElementById('importFile').click()">导入账号</button>
             <input type="file" id="importFile" accept=".json" hidden @change="importAccountsFile($event)">
             <button type="button" class="btn btn-primary" @click="openAdd()">添加账号</button>
           </div>
-        </div>
-        <div class="records table-wrap" x-show="page==='accounts'">
-          <table>
-            <thead><tr><th>名称</th><th>账号 ID</th><th>状态</th><th>配额</th><th>代理</th><th>操作</th></tr></thead>
-            <tbody>
-              <tr x-show="codexAccounts.length===0"><td class="empty" colspan="6">暂无账号</td></tr>
-              <template x-for="(acc, idx) in codexAccounts" :key="acc.accountId">
-                <tr :class="{blocked: acc.blocked}">
-                  <td x-text="acc.name || '未命名'"></td>
-                  <td><code class="mono" x-text="acc.accountId?.slice(0, 8) + '…'"></code></td>
-                  <td><span class="badge" :class="acc.blocked ? 'badge-err' : 'badge-ok'" x-text="acc.blocked ? '已屏蔽' : '正常'"></span></td>
-                  <td><span class="text-sm" x-text="usageData.find(u => u.accountIdMask===acc.accountId?.slice(0,8)+'…')?.remaining_pct!=null ? usageData.find(u => u.accountIdMask===acc.accountId?.slice(0,8)+'…').remaining_pct+'%' : '—'"></span></td>
-                  <td><span class="text-sm text-dim" x-text="acc.proxy || '—'"></span></td>
-                  <td class="row-actions">
-                    <button type="button" class="btn-text" @click="editAccount(idx)">修改</button>
-                    <button type="button" class="btn-text" @click="toggleBlocked(idx)" x-text="acc.blocked ? '解除' : '屏蔽'"></button>
-                    <button type="button" class="btn-text text-err" @click="deleteAccount(idx)">删除</button>
-                  </td>
-                </tr>
-              </template>
-            </tbody>
-          </table>
-        </div>
-        <div class="records table-wrap" x-show="page==='workbuddy'">
-          <table>
-            <thead><tr><th>名称</th><th>UID</th><th>版本</th><th>代理</th><th>操作</th></tr></thead>
-            <tbody>
-              <tr x-show="workbuddyAccounts.length===0"><td class="empty" colspan="5">暂无 WorkBuddy 账号</td></tr>
-              <template x-for="(acc, idx) in workbuddyAccounts" :key="acc.uid">
-                <tr :class="{blocked: acc.blocked}">
-                  <td x-text="acc.name || '未命名'"></td>
-                  <td><code class="mono" x-text="acc.uid?.slice(0, 8) + '…'"></code></td>
-                  <td><span class="badge" :class="acc.realm==='global'?'badge-info':'badge-ok'" x-text="acc.realm==='global'?'国际版':'国内版'"></span></td>
-                  <td><span class="text-sm text-dim" x-text="acc.proxy || '—'"></span></td>
-                  <td class="row-actions">
-                    <button type="button" class="btn-text" @click="editWbAccount(acc)">修改</button>
-                    <button type="button" class="btn-text" @click="toggleBlocked(idx)" x-text="acc.blocked ? '解除' : '屏蔽'"></button>
-                    <button type="button" class="btn-text text-err" @click="deleteWbAccount(idx)">删除</button>
-                  </td>
-                </tr>
-              </template>
-            </tbody>
-          </table>
-        </div>
-        <div class="records table-wrap" x-show="page==='providers'">
-          <table>
-            <thead><tr><th>名称</th><th>类型</th><th>API Keys</th><th>已声明模型</th><th>操作</th></tr></thead>
-            <tbody>
-              <tr x-show="providers.length===0"><td class="empty" colspan="5">暂无提供商</td></tr>
-              <template x-for="(p, idx) in providers" :key="p.name">
+          <div class="table-wrap">
+            <table class="records account-table">
+              <thead>
                 <tr>
-                  <td x-text="p.name"></td>
-                  <td><span class="badge badge-gray" x-text="p.type"></span></td>
-                  <td><span class="text-sm" x-text="p.api_keys?.length || 0"></span></td>
-                  <td><span class="text-sm text-dim" x-text="(p.models||'').split('\\n').filter(x=>x).length || '—'"></span></td>
-                  <td class="row-actions">
-                    <button type="button" class="btn-text" @click="editProvider(idx)">修改</button>
-                    <button type="button" class="btn-text" @click="deleteProvider(idx)">删除</button>
-                  </td>
+                  <th>账号</th>
+                  <th>类型</th>
+                  <th>代理</th>
+                  <th>Token 到期</th>
+                  <th>状态</th>
+                  <th>操作</th>
                 </tr>
-              </template>
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                <tr x-show="codexAccounts.length===0"><td colspan="6" class="empty">暂无 Codex 账号</td></tr>
+                <template x-for="(acc, idx) in codexAccounts" :key="acc.index">
+                  <tr>
+                    <td data-label="账号">
+                      <div class="flex items-center gap-2">
+                        <span x-text="acc.name || ('账号 '+(acc.index+1))"></span>
+                        <span x-show="getAccountUsage(acc)?.is_member" class="badge badge-info" x-text="getAccountUsage(acc)?.plan_label"></span>
+                        <span x-show="acc.blocked" class="badge badge-err">已屏蔽</span>
+                      </div>
+                      <div class="mono text-dim text-xs" x-text="acc.accountIdMask||''"></div>
+                    </td>
+                    <td data-label="类型" class="mono text-xs text-muted" x-text="acc.source||'—'"></td>
+                    <td data-label="代理" class="mono text-xs">
+                      <span x-text="acc.proxyDisplay || '—'" :class="acc.proxyDisplay ? 'text-muted' : 'text-dim'"></span>
+                    </td>
+                    <td data-label="Token 到期" class="mono text-xs" x-text="acc.tokenExp ? fmtTime(acc.tokenExp, true) : '—'"></td>
+                    <td data-label="状态">
+                      <span x-show="accHealth[acc.accountIdMask]" class="badge" :class="accHealth[acc.accountIdMask]&&(accHealth[acc.accountIdMask].healthy?'badge-ok':'badge-err')" x-text="accHealth[acc.accountIdMask]&&(accHealth[acc.accountIdMask].healthy?'正常':accHealth[acc.accountIdMask].reason||'异常')"></span>
+                      <span x-show="!accHealth[acc.accountIdMask]" class="text-dim text-xs">—</span>
+                    </td>
+                    <td data-label="操作">
+                      <button type="button" class="btn btn-sm" @click="toggleAccountBlocked(acc)" x-text="acc.blocked ? '解除屏蔽' : '屏蔽'"></button>
+                      <button type="button" class="btn btn-sm" @click="editAccount(acc)">修改账号</button>
+                      <button type="button" class="btn btn-sm btn-danger" @click="delAcc(acc.index)">删除</button>
+                    </td>
+                  </tr>
+                </template>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+      <div class="content" x-show="page==='workbuddy'" x-cloak>
+        <div class="card">
+          <div class="table-wrap">
+            <table class="records account-table">
+              <thead>
+                <tr>
+                  <th>账号</th>
+                  <th>版本</th>
+                  <th>代理</th>
+                  <th>Token 到期</th>
+                  <th>状态</th>
+                  <th>操作</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr x-show="workbuddyAccounts.length===0"><td colspan="6" class="empty">暂无 WorkBuddy 账号</td></tr>
+                <template x-for="(acc, idx) in workbuddyAccounts" :key="acc.index">
+                  <tr>
+                    <td data-label="账号">
+                      <div class="flex items-center gap-2">
+                        <span x-text="acc.name || acc.nickname || ('WorkBuddy ' + (acc.uid || '').slice(0, 8))"></span>
+                        <span x-show="acc.activationPending" class="badge badge-gray">待激活</span>
+                        <span x-show="acc.blocked" class="badge badge-err">已屏蔽</span>
+                      </div>
+                      <div class="mono text-dim text-xs" x-text="acc.uid || acc.accountIdMask || ''"></div>
+                    </td>
+                    <td data-label="版本">
+                      <span class="badge badge-info" x-text="acc.realmLabel || (acc.realm==='global'?'WorkBuddy 国际版':'WorkBuddy 国内版')"></span>
+                    </td>
+                    <td data-label="代理" class="mono text-xs">
+                      <span x-text="acc.proxyDisplay || '—'" :class="acc.proxyDisplay ? 'text-muted' : 'text-dim'"></span>
+                    </td>
+                    <td data-label="Token 到期" class="mono text-xs" x-text="acc.tokenExp ? fmtTime(acc.tokenExp, true) : '—'"></td>
+                    <td data-label="状态">
+                      <span x-show="accHealth[acc.accountIdMask]" class="badge" :class="accHealth[acc.accountIdMask]&&(accHealth[acc.accountIdMask].healthy?'badge-ok':'badge-err')" x-text="accHealth[acc.accountIdMask]&&(accHealth[acc.accountIdMask].healthy?'正常':accHealth[acc.accountIdMask].reason||'异常')"></span>
+                      <span x-show="!accHealth[acc.accountIdMask]" class="text-dim text-xs">—</span>
+                    </td>
+                    <td data-label="操作">
+                      <button type="button" class="btn btn-sm" @click="toggleAccountBlocked(acc)" x-text="acc.blocked ? '解除屏蔽' : '屏蔽'"></button>
+                      <button type="button" class="btn btn-sm" @click="editWbAccount(acc)">修改</button>
+                      <button type="button" class="btn btn-sm btn-danger" @click="delAcc(acc.index)">删除</button>
+                    </td>
+                  </tr>
+                </template>
+              </tbody>
+            </table>
+          </div>
         </div>
       </div>
       <div class="content" x-show="page==='models'" x-cloak>
