@@ -1,0 +1,14 @@
+{
+  "nodeVersion": "22.17.1",
+  "installCommand": "npm ci --omit=dev --omit=optional",
+  "outputDirectory": "./public",
+  "cloudFunctions": {
+    "nodejs": {
+      "maxDuration": 120,
+      "includeFiles": [
+        "src/**",
+        "public/**"
+      ]
+    }
+  }
+}

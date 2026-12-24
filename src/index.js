@@ -1227,7 +1227,24 @@ function startServer() {
   return server;
 }
 
-export { app, startServer, PORT };
+function initServerlessState() {
+  const n = refreshAuthProvider();
+  if (n > 0) {
+    console.log('[OK] [serverless] 已加载 ' + n + ' 个账号（轮询）');
+  } else {
+    try {
+      loadAuth(AUTH_PATH);
+      console.log('[OK] [serverless] 已加载 Codex 认证（单账号）');
+    } catch (e) {
+      console.warn('[WARN] [serverless] 未配置账号:', e.message);
+    }
+  }
+  const cfg = loadConfig();
+  if (cfg.has_legacy_api_key) saveConfig(cfg);
+  return { accounts: n };
+}
+
+export { app, startServer, initServerlessState, PORT };
 
 // 云端持久化引导：先从 Supabase 拉取状态写回本地文件，再启动服务并注册刷盘钩子。
 // 未配置 Supabase 时 hydrateFromCloud / initPersistTimers 均为 no-op，行为与原先一致。
