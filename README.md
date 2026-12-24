@@ -13,6 +13,8 @@ For Chinese documentation, please see README.zh-CN.md.
 - Independent Account Proxy: Allows configuring a separate proxy server (supporting HTTP, HTTPS, SOCKS) for each individual account. Calls to the Codex backend and token refresh operations will be routed through the bound proxy.
 - Token Auto Refresh: Periodically refreshes OAuth access tokens in the background based on a configurable interval (minimum 5 minutes). Restores failed or rate-limited accounts back to the active pool once their tokens are successfully refreshed.
 - Batch Account Import: Supports importing multiple accounts at once by uploading a text file (.txt) containing a list of Refresh Tokens (one per line) or directly pasting them into the batch import interface.
+- WorkBuddy / CodeBuddy Accounts: Browser-authorized WorkBuddy accounts (China and Global editions) with `cn:` / `global:` model prefixes.
+- Upstream Provider Aggregation: Connect OpenAI / Anthropic / Google-compatible providers and route models via `provider-name/model-id` prefixes, with multi-key rotation.
 - Rich Interactive Dashboard: Manage accounts, configure independent proxies, monitor real-time requests, inspect detailed logs, probe model availability, and view usage statistics.
 - Bilingual Interface: Full support for both English and Simplified Chinese in both the user interface and system logs.
 
@@ -73,6 +75,34 @@ Update with `git pull && docker compose up -d --build`. Stop the service while p
 When serving through a domain or reverse proxy, set `PUBLIC_URL` to the full externally accessible URL before starting (for example, `https://api.example.com`) so OAuth uses the correct callback address. Account tokens are stored in the persistent volume; secure access to the Docker host and volume.
 
 Strongly recommended for production: set `ADMIN_PASSWORD` (≥ 16 chars) in compose.yaml or a `.env` file to gate the management dashboard. Leave it unset for local dev (skips authentication).
+
+### Option 3: Desktop app (Electron)
+
+The repo also ships an Electron desktop build with the same management UI bundled:
+
+```bash
+npm install
+npm run dist:win   # or dist:mac / dist:linux
+```
+
+electron-builder produces installers under `release/` (NSIS on Windows, DMG on macOS, AppImage on Linux).
+
+### Option 4: EdgeOne Makers (serverless)
+
+Deploy to Tencent EdgeOne Makers: `edgeone.json` configures the Node.js cloud function (`cloud-functions/[[default]].js`) and the static dashboard is served from `public/`. On serverless the filesystem is ephemeral, so set `SUPABASE_URL` + `SUPABASE_SERVICE_ROLE_KEY` (optionally `SUPABASE_TABLE`) to mirror accounts/config/usage into a PostgREST table; without them the service still runs but state resets between instances.
+
+### Environment variables
+
+| Variable | Description |
+|----------|-------------|
+| `PORT` | Listen port (default `1455`) |
+| `ADMIN_PASSWORD` | Gates the admin console (≥ 8 chars to enable; ≥ 16 recommended) |
+| `PUBLIC_URL` | External base URL used for OAuth callbacks behind a domain or reverse proxy |
+| `OAUTH_REDIRECT_URI` | Explicit OAuth redirect URI override |
+| `CODEX_DATA_DIR` | Data directory (default `./data`; `/tmp/codex-proapi-data` on serverless) |
+| `CODEX_ACCOUNTS_FILE` | Override the accounts JSON file path |
+| `SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY` / `SUPABASE_TABLE` | Cloud state persistence (PostgREST); table defaults to `codex_app_state` |
+| `EMAIL_SERVICE_URL` | Email service endpoint for one-click signup flows (default `https://free.violetteam.cloud`) |
 
 ---
 
@@ -147,6 +177,20 @@ Besides Codex accounts, the service can also connect WorkBuddy / CodeBuddy accou
 - **Account management**: WorkBuddy accounts are managed on a dedicated "Accounts -> WorkBuddy Accounts" page, fully separate from Codex accounts, and support blocking, deleting, renaming and per-account proxies. Token auto-refresh uses the region-specific refresh endpoint, and upstream `14003` (model busy) only cools down that account+model pair and returns `429` with `Retry-After`.
 
 > WorkBuddy refresh tokens are not interchangeable with OpenAI tokens and are excluded from Codex batch export.
+
+---
+
+## Upstream Providers
+
+Besides Codex and WorkBuddy accounts, the gateway can aggregate third-party providers so all of them are reachable through one OpenAI-compatible endpoint:
+
+- **Built-in presets**: one-click presets for OpenAI, DeepSeek, Moonshot Kimi, Zhipu GLM, Alibaba DashScope, SiliconFlow, OpenRouter, Groq, Mistral, xAI, Together AI, Anthropic Claude and Google Gemini; fully custom providers are also supported.
+- **Model routing**: call a provider model as `provider-name/model-id` (e.g. `deepseek/deepseek-chat`). Requests are forwarded to the provider's `base_url` with protocol translation for Anthropic and Google types.
+- **Multiple API keys**: bind several upstream keys per provider; they are used round-robin and automatically retried on 401/403/429.
+- **Model aliases**: declare `alias=upstream-model-id` lines in the model list so clients can call short names while the real upstream ID is preserved.
+- **Dynamic catalog**: "Fetch models" pulls the provider's model list into the Models page and `/v1/models`; provider models can be enabled/disabled and tested individually.
+
+Manage providers under **Accounts -> Upstream Providers**.
 
 ---
 

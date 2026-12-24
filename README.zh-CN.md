@@ -13,6 +13,8 @@
 - 独立账号代理配置：支持为每个账号绑定单独的代理服务器（支持 HTTP、HTTPS、SOCKS 协议）。该账号的所有后端请求与 Token 刷新操作都将通过所绑定的代理进行路由。
 - Token 自动刷新与健康恢复：后台自动定时刷新 OAuth access_token（最小时间间隔可配置为 5 分钟）。当刷新成功时，系统将自动清除该账号的“不可用”标记，使其重新参与轮询。
 - 账号批量导入：支持通过粘贴或上传文本文件（.txt）方式批量导入 Refresh Token（一行一个），系统将自动换取 access_token 并保存账号。
+- WorkBuddy / CodeBuddy 账号：支持浏览器授权接入 WorkBuddy 国内版与国际版账号，模型以 `cn:` / `global:` 前缀区分。
+- 上游提供商聚合：接入 OpenAI / Anthropic / Google 兼容的第三方提供商，通过 `提供商名/模型ID` 前缀路由，支持多 Key 轮询。
 - 优雅的交互式看板：集成账户管理、代理配置、实时请求监测、详细日志查看、模型可用性探测以及用量统计等功能。
 - 中英双语支持：系统界面和请求日志均提供完整的英文与简体中文支持。
 
@@ -71,6 +73,36 @@ docker compose logs -f
 更新版本：`git pull && docker compose up -d --build`。停止服务但保留数据：`docker compose down`。删除命名卷会永久删除账号及相关数据。
 
 若通过域名或反向代理提供服务，请在启动前设置 `PUBLIC_URL` 为外部可访问的完整 URL（例如 `https://api.example.com`），确保 OAuth 登录回调使用正确地址。账号 Token 保存在持久卷中，请保护 Docker 主机和该卷的访问权限。
+
+生产环境强烈建议配置 `ADMIN_PASSWORD`（≥16 位）保护管理后台；本地开发不配置时自动跳过认证。
+
+### 方式三：桌面应用（Electron）
+
+仓库内置 Electron 桌面打包，管理界面随安装包分发：
+
+```bash
+npm install
+npm run dist:win   # 或 dist:mac / dist:linux
+```
+
+electron-builder 会在 `release/` 目录生成安装包（Windows 为 NSIS，macOS 为 DMG，Linux 为 AppImage）。
+
+### 方式四：EdgeOne Makers（Serverless）
+
+可部署到腾讯 EdgeOne Makers：`edgeone.json` 配置 Node.js 云函数（`cloud-functions/[[default]].js`），静态管理页面由 `public/` 提供。Serverless 文件系统是临时的，请配置 `SUPABASE_URL` + `SUPABASE_SERVICE_ROLE_KEY`（可选 `SUPABASE_TABLE`），将账号、配置与用量镜像到 PostgREST 表持久化；不配置也能运行，但实例间状态会重置。
+
+### 环境变量
+
+| 变量 | 说明 |
+|------|------|
+| `PORT` | 监听端口（默认 `1455`） |
+| `ADMIN_PASSWORD` | 管理后台密码（≥8 位生效，建议 ≥16 位） |
+| `PUBLIC_URL` | 域名/反向代理下的外部基础 URL，用于 OAuth 回调 |
+| `OAUTH_REDIRECT_URI` | 显式指定 OAuth 回调地址（优先级高于 PUBLIC_URL） |
+| `CODEX_DATA_DIR` | 数据目录（默认 `./data`；Serverless 下为 `/tmp/codex-proapi-data`） |
+| `CODEX_ACCOUNTS_FILE` | 覆盖账号 JSON 文件路径 |
+| `SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY` / `SUPABASE_TABLE` | 云端状态持久化（PostgREST），表名默认 `codex_app_state` |
+| `EMAIL_SERVICE_URL` | 一键注册流程使用的邮箱服务地址（默认 `https://free.violetteam.cloud`） |
 
 ---
 
@@ -143,6 +175,20 @@ curl http://localhost:1455/v1/responses \
 - **账号管理**：WorkBuddy 账号在独立的「接入管理 → WorkBuddy 账号」页面管理，与 Codex 账号完全分开，可单独屏蔽、删除、修改名称、绑定独立代理；Token 自动刷新会按地区调用对应的刷新接口；上游返回 14003（模型繁忙）时仅冷却该账号的该模型并返回 `429` + `Retry-After`。
 
 > WorkBuddy 账号的 Refresh Token 与 OpenAI 不通用，不会出现在 Codex 账号的批量导出中。
+
+---
+
+## 上游提供商
+
+除 Codex 与 WorkBuddy 账号外，网关还可以聚合第三方提供商，所有模型统一走一个 OpenAI 兼容入口：
+
+- **内置预设**：一键选择 OpenAI、DeepSeek、Moonshot Kimi、智谱 GLM、阿里云百炼、硅基流动、OpenRouter、Groq、Mistral、xAI、Together AI、Anthropic Claude、Google Gemini，也支持完全自定义提供商。
+- **模型路由**：使用 `提供商名/模型ID` 调用（如 `deepseek/deepseek-chat`），请求按 `base_url` 转发，Anthropic 与 Google 类型自动做协议翻译。
+- **多 API Key**：每个提供商可绑定多个上游 Key，自动轮询分摊，并在 401/403/429 时自动重试切换。
+- **模型别名**：模型列表支持 `别名=上游模型ID` 写法，客户端用短名调用，上游使用真实 ID。
+- **动态目录**：「获取模型」可拉取提供商的模型列表到模型页和 `/v1/models`，模型可单独启停与测试。
+
+在「接入管理 → 上游提供商」中管理。
 
 ---
 

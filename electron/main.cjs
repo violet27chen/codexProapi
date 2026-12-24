@@ -52,6 +52,38 @@ function waitForPort(port, maxWait = 10000) {
   });
 }
 
+// 授权页使用内存会话（partition 无 persist: 前缀），关闭即清除，等同无痕窗口，
+// 避免沿用系统浏览器里已登录的其他 OpenAI / WorkBuddy 账号
+const INCOGNITO_PARTITION = 'codex-auth-session';
+const INCOGNITO_AUTH_HOSTS = ['auth.openai.com', 'workbuddy.ai', 'codebuddy.cn', 'copilot.tencent.com'];
+const authWindows = new Set();
+
+function openAuthWindow(url) {
+  const authWindow = new BrowserWindow({
+    width: 1120,
+    height: 820,
+    title: '账号授权登录',
+    autoHideMenuBar: true,
+    webPreferences: {
+      nodeIntegration: false,
+      contextIsolation: true,
+      webSecurity: true,
+      partition: INCOGNITO_PARTITION,
+    },
+  });
+  authWindows.add(authWindow);
+  authWindow.on('closed', () => authWindows.delete(authWindow));
+  authWindow.loadURL(url);
+}
+
+function isIncognitoAuthUrl(url) {
+  try {
+    return INCOGNITO_AUTH_HOSTS.includes(new URL(url).hostname);
+  } catch (_) {
+    return false;
+  }
+}
+
 function createWindow() {
   const iconPath = path.join(__dirname, '..', 'public', 'favicon.svg');
   mainWindow = new BrowserWindow({
@@ -71,8 +103,13 @@ function createWindow() {
   mainWindow.on('closed', () => { mainWindow = null; });
   // 外部链接（如 GitHub、帮助页）用系统浏览器打开；本地页面均在窗口内显示，不唤起浏览器
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    if (!url || url === 'about:blank') return { action: 'deny' };
     if (url.startsWith('http://localhost:') || url.startsWith('http://127.0.0.1:')) {
       return { action: 'allow' };
+    }
+    if (isIncognitoAuthUrl(url)) {
+      openAuthWindow(url);
+      return { action: 'deny' };
     }
     shell.openExternal(url);
     return { action: 'deny' };
@@ -97,5 +134,9 @@ app.on('window-all-closed', () => {
 });
 
 app.on('before-quit', () => {
+  for (const win of authWindows) {
+    if (!win.isDestroyed()) win.destroy();
+  }
+  authWindows.clear();
   if (server && typeof server.close === 'function') server.close();
 });

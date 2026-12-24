@@ -286,7 +286,8 @@ app.use(express.static(join(__dirname, '..', 'public')));
 
 const requestLogs = [];
 const MAX_LOGS = 200;
-const LOG_PATHS = ['/health', '/v1/models', '/v1/chat/completions', '/v1/responses', '/v1/messages', '/chat/completions', '/responses'];
+// /health 不计入请求日志：前端每 30s 轮询 + Docker/EdgeOne 健康检查会刷屏统计
+const LOG_PATHS = ['/v1/models', '/v1/chat/completions', '/v1/responses', '/v1/messages', '/chat/completions', '/responses'];
 
 function logTokens(usage) {
   if (!usage || typeof usage !== 'object') return null;
@@ -1176,6 +1177,14 @@ app.get('/p/img/:token', async (req, res) => {
     console.error('[ImageProxy] 错误:', e.message);
     res.status(502).json({ error: e.message });
   }
+});
+
+// SPA 前端路由回退：所有 API 路由已在上方注册，未匹配的页面路径返回 index.html
+app.get('*', (req, res, next) => {
+  if (!req.accepts('html')) return next();
+  if (/^\/(api|v1|auth|p|health|chat|responses)(\/|$)/.test(req.path)) return next();
+  res.set({ 'Cache-Control': 'no-cache, no-store, must-revalidate', 'Pragma': 'no-cache', 'Expires': '0' });
+  res.sendFile(join(__dirname, '..', 'public', 'index.html'));
 });
 
 function startServer() {

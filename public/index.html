@@ -261,7 +261,13 @@ window.addEventListener('unhandledrejection', e => console.error('[PROMISE]', e.
                   <template x-for="(ep, idx) in displayedEndpoints" :key="idx">
                     <tr>
                       <td><span class="method-tag mono" :class="ep.m==='GET' && 'method-get'" x-text="ep.m"></span></td>
-                      <td class="mono" x-text="ep.path"></td>
+                      <td class="mono endpoint-path">
+                        <span x-text="ep.path"></span>
+                        <button type="button" class="endpoint-copy" @click="copyTxt(endpointUrl(ep))"
+                          :title="'复制 ' + endpointUrl(ep)" :aria-label="'复制端点 ' + ep.path">
+                          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V4a1 1 0 00-1-1H4a1 1 0 00-1 1v10a1 1 0 001 1h1"/></svg>
+                        </button>
+                      </td>
                       <td class="text-muted" x-text="ep.desc"></td>
                     </tr>
                   </template>
@@ -274,12 +280,12 @@ window.addEventListener('unhandledrejection', e => console.error('[PROMISE]', e.
 
       <!-- ════ ACCOUNTS ════ -->
       <div class="content" x-show="page==='accounts'" x-cloak>
-        <div class="card" x-show="deviceLogin.status==='pending'" style="margin-bottom:12px">
+        <div class="card" x-show="deviceLogin.status==='pending'">
           <div class="card-title">等待 OpenAI 授权完成</div>
           <p class="text-muted text-sm" x-text="deviceLogin.message || '请在新打开的 OpenAI 标签页完成登录与授权，完成后账号会自动添加。'"></p>
-          <div class="flex gap-2 items-center mt-2" style="flex-wrap:wrap">
+          <div class="flex gap-2 items-center mt-2 flex-wrap">
             <span class="text-sm">验证码：</span>
-            <span class="mono" style="font-size:1.25rem;font-weight:600;letter-spacing:1px" x-text="deviceLogin.user_code"></span>
+            <span class="mono device-code" x-text="deviceLogin.user_code"></span>
             <button type="button" class="btn btn-sm" @click="copyTxt(deviceLogin.user_code)">复制验证码</button>
           </div>
           <div class="flex gap-2 mt-2">
@@ -287,9 +293,9 @@ window.addEventListener('unhandledrejection', e => console.error('[PROMISE]', e.
           </div>
         </div>
 
-        <div class="card" x-show="localCodexLoginStatus.status!=='idle'" style="margin-bottom:12px">
+        <div class="card" x-show="localCodexLoginStatus.status!=='idle'">
           <div class="card-title" x-text="localCodexLoginStatus.message || 'Codex 登录状态'"></div>
-          <pre class="mono text-xs text-muted" x-show="localCodexLoginStatus.output" x-text="localCodexLoginStatus.output" style="white-space:pre-wrap; overflow-wrap:anywhere; max-height:180px; overflow:auto"></pre>
+          <pre class="mono text-xs text-muted log-output" x-show="localCodexLoginStatus.output" x-text="localCodexLoginStatus.output"></pre>
         </div>
 
         <div class="card">
@@ -341,23 +347,23 @@ window.addEventListener('unhandledrejection', e => console.error('[PROMISE]', e.
 
       <!-- ════ WORKBUDDY ════ -->
       <div class="content" x-show="page==='workbuddy'" x-cloak>
-        <p class="text-muted text-sm" style="margin-bottom:12px">WorkBuddy / CodeBuddy 账号独立于 Codex 账号管理：通过浏览器授权接入后，模型以 <span class="mono">cn:</span> / <span class="mono">global:</span> 前缀出现在「模型可用性」中，对话请求自动路由到对应地区的账号池。</p>
-        <div class="card" x-show="wbLogin.active" style="margin-bottom:12px">
+        <p class="text-muted text-sm mb-3">WorkBuddy / CodeBuddy 账号独立于 Codex 账号管理：通过浏览器授权接入后，模型以 <span class="mono">cn:</span> / <span class="mono">global:</span> 前缀出现在「模型可用性」中，对话请求自动路由到对应地区的账号池。</p>
+        <div class="card" x-show="wbLogin.active">
           <div class="card-title">
             <span x-text="wbLogin.realm==='global' ? 'WorkBuddy 国际版授权' : 'WorkBuddy 国内版授权'"></span>
-            <span class="badge" :class="wbLogin.status==='needs_region' ? 'badge-info' : (wbLogin.status==='failed' ? 'badge-err' : 'badge-gray')"
-              x-text="{waiting:'等待授权', retry:'等待重试', starting:'正在准备授权', needs_region:'需要补充地区', complete:'授权完成', failed:'授权失败'}[wbLogin.status] || wbLogin.status" style="margin-left:8px"></span>
+            <span class="badge ml-2" :class="wbLogin.status==='needs_region' ? 'badge-info' : (wbLogin.status==='failed' ? 'badge-err' : 'badge-gray')"
+              x-text="{waiting:'等待授权', retry:'等待重试', starting:'正在准备授权', needs_region:'需要补充地区', complete:'授权完成', failed:'授权失败'}[wbLogin.status] || wbLogin.status"></span>
           </div>
           <p class="text-muted text-sm" x-text="wbLogin.message || '请在新打开的 WorkBuddy 授权页完成登录，完成后账号会自动添加。'"></p>
-          <div class="flex gap-2 mt-2" style="flex-wrap:wrap" x-show="wbLogin.status!=='needs_region'">
+          <div class="flex gap-2 mt-2 flex-wrap" x-show="wbLogin.status!=='needs_region'">
             <button type="button" class="btn btn-sm" x-show="wbLogin.auth_url" @click="reopenWbAuth()">重新打开授权页</button>
             <button type="button" class="btn btn-sm" x-show="wbLogin.status==='retry' || wbLogin.status==='waiting'" @click="retryWbFlow()">立即刷新状态</button>
             <button type="button" class="btn btn-sm" @click="cancelWbLogin()">取消授权</button>
           </div>
           <div x-show="wbLogin.status==='needs_region'" class="mt-2">
-            <p class="text-sm text-muted" style="margin-bottom:6px">该国际版账号需要先完善注册地区，请选择你的注册地区：</p>
-            <div class="flex gap-2 items-center" style="flex-wrap:wrap">
-              <select x-model="wbLogin.region" style="min-width:180px">
+            <p class="text-sm text-muted mb-1">该国际版账号需要先完善注册地区，请选择你的注册地区：</p>
+            <div class="flex gap-2 items-center flex-wrap">
+              <select class="region-select" x-model="wbLogin.region">
                 <option value="">请选择注册地区</option>
                 <template x-for="c in wbLogin.countries" :key="c.ios2">
                   <option :value="c.ios2" x-text="(c.name || c.enName || c.ios2) + ' (' + c.ios2 + ')'"></option>
@@ -419,13 +425,13 @@ window.addEventListener('unhandledrejection', e => console.error('[PROMISE]', e.
 
       <!-- ════ MODELS ════ -->
       <div class="content" x-show="page==='models'" x-cloak>
-        <p class="text-muted text-sm" style="margin-bottom:12px" x-show="modelsLastProbed>0" x-text="'上次探测：' + fmtTime(new Date(modelsLastProbed).toISOString())"></p>
-        <p class="text-muted text-sm" style="margin-bottom:12px" x-show="modelsCatalogError" x-text="'Codex 模型目录获取失败：' + modelsCatalogError"></p>
+        <p class="text-muted text-sm mb-3" x-show="modelsLastProbed>0" x-text="'上次探测：' + fmtTime(new Date(modelsLastProbed).toISOString())"></p>
+        <p class="text-muted text-sm mb-3" x-show="modelsCatalogError" x-text="'Codex 模型目录获取失败：' + modelsCatalogError"></p>
         <template x-for="issue in providerCatalogErrors" :key="'p-' + issue.provider">
-          <p class="text-muted text-sm" style="margin-bottom:12px" x-text="issue.provider + ' · ' + modelReasonLabel(issue.reason)"></p>
+          <p class="text-muted text-sm mb-3" x-text="issue.provider + ' · ' + modelReasonLabel(issue.reason)"></p>
         </template>
         <template x-for="issue in workbuddyCatalogErrors" :key="'wb-' + issue.provider">
-          <p class="text-muted text-sm" style="margin-bottom:12px" x-text="'WorkBuddy ' + issue.provider + ' · ' + issue.reason"></p>
+          <p class="text-muted text-sm mb-3" x-text="'WorkBuddy ' + issue.provider + ' · ' + issue.reason"></p>
         </template>
         <div class="stats-grid mb-3">
           <div class="stat-card">
@@ -482,7 +488,7 @@ window.addEventListener('unhandledrejection', e => console.error('[PROMISE]', e.
                     <td data-label="类型"><span class="badge badge-info" x-text="p.type"></span></td>
                     <td data-label="Base URL" class="mono text-xs" x-text="p.base_url"></td>
                     <td data-label="上游密钥" class="mono text-xs" x-text="p.keyMask + (p.keyCount>1 ? ' ×'+p.keyCount : '')"></td>
-                    <td data-label="已声明模型" class="text-muted text-xs" x-text="p.models.length ? p.models.join(', ') : '未声明'"></td>
+                    <td data-label="已声明模型" class="text-muted text-xs provider-models" :title="p.models.length ? p.models.join(', ') : ''" x-text="p.models.length ? p.models.join(', ') : '未声明'"></td>
                     <td data-label="状态">
                       <span class="badge" :class="p.enabled?'badge-ok':'badge-err'" x-text="p.enabled?'启用':'停用'"></span>
                       <span x-show="p._test" class="text-xs" :class="p._test && p._test.ok?'text-ok':'text-err'" x-text="p._test && p._test.ok?('✔ '+p._test.sample):('✖ '+((p._test && (p._test.error||p._test.sample))||'失败'))"></span>
@@ -595,7 +601,7 @@ window.addEventListener('unhandledrejection', e => console.error('[PROMISE]', e.
         </div>
         <div class="card mt-3">
           <details>
-            <summary class="card-title" style="cursor:pointer">Codex 模型配额</summary>
+            <summary class="card-title">Codex 模型配额</summary>
           <div class="text-muted text-xs mb-2 mt-2" x-show="!usageData.some(u => u.model_quotas?.length)">上游未提供模型级额度数据</div>
           <div class="table-wrap" x-show="usageData.some(u => u.model_quotas?.length)">
             <table class="records">
@@ -645,7 +651,7 @@ window.addEventListener('unhandledrejection', e => console.error('[PROMISE]', e.
                     </td>
                     <td data-label="模型" class="mono text-xs">
                       <span x-text="l.model||'—'"></span>
-                      <span class="badge badge-gray" x-show="l.stream" style="margin-left:4px">流式</span>
+                      <span class="badge badge-gray ml-1" x-show="l.stream">流式</span>
                     </td>
                     <td data-label="账号" class="mono text-xs text-dim" x-text="l.account||'—'"></td>
                     <td data-label="Token" class="mono text-xs text-dim" x-text="fmtLogTokens(l)||'—'"></td>
@@ -727,7 +733,7 @@ window.addEventListener('unhandledrejection', e => console.error('[PROMISE]', e.
 
         <div class="card">
           <div class="card-title">Token 自动刷新</div>
-          <div class="flex items-center gap-2" style="margin-bottom:12px">
+          <div class="flex items-center gap-2 mb-3">
             <span class="badge" :class="refreshStatus.active?'badge-ok':'badge-gray'"
               x-text="refreshStatus.active?'运行中':'未启动'"></span>
             <span class="text-muted text-sm" x-show="refreshStatus.lastRun>0"
@@ -739,7 +745,7 @@ window.addEventListener('unhandledrejection', e => console.error('[PROMISE]', e.
           </div>
           <div class="form-row">
             <label class="form-label">自动刷新间隔（分钟，最小 5）</label>
-            <input type="number" min="5" max="1440" step="5" x-model.number="cfg.token_refresh_interval_minutes" style="max-width:160px">
+            <input type="number" class="input-sm" min="5" max="1440" step="5" x-model.number="cfg.token_refresh_interval_minutes">
           </div>
           <p x-show="refreshStatus.lastSummary" class="text-muted text-sm mt-2"
             x-text="refreshStatus.lastSummary ? '上次结果：' + refreshStatus.lastSummary.ok + ' 成功 / ' + refreshStatus.lastSummary.fail + ' 失败 / ' + refreshStatus.lastSummary.skipped + ' 跳过' : ''"></p>
@@ -750,11 +756,12 @@ window.addEventListener('unhandledrejection', e => console.error('[PROMISE]', e.
   </div><!-- /app-shell -->
 
   <div class="overlay" x-show="showApiKeyDialog" x-cloak @keydown.escape.window="if (showApiKeyDialog) closeApiKeyDialog()">
-    <section class="modal" role="dialog" aria-modal="true" aria-labelledby="key-dialog-title">
+    <section class="modal modal-fill" role="dialog" aria-modal="true" aria-labelledby="key-dialog-title">
       <div class="modal-header">
         <h2 class="modal-title" id="key-dialog-title" x-text="newApiKey ? '保存密钥' : '创建密钥'"></h2>
         <button type="button" class="modal-close" aria-label="关闭" :disabled="apiKeySaving" @click="closeApiKeyDialog()">×</button>
       </div>
+      <div class="modal-scroll modal-scroll-center">
       <form x-show="!newApiKey" @submit.prevent="createApiKey()">
         <div class="form-row">
           <label class="form-label" for="key-name">名称</label>
@@ -778,17 +785,21 @@ window.addEventListener('unhandledrejection', e => console.error('[PROMISE]', e.
           <input type="text" class="mono" x-ref="createdApiKey" :value="newApiKey" aria-label="生成的 API Key" readonly @focus="$el.select()">
           <button type="button" class="btn" @click="copyTxt(newApiKey)">复制密钥</button>
         </div>
-        <p class="text-muted text-sm mt-2">客户端 Base URL <code class="mono" x-text="baseUrl + '/v1'"></code></p>
+        <div class="input-row mt-3">
+          <input type="text" class="mono" :value="baseUrl + '/v1'" readonly @focus="$el.select()" aria-label="客户端 Base URL">
+          <button type="button" class="btn" @click="copyTxt(baseUrl + '/v1')">复制 Base URL</button>
+        </div>
         <div class="modal-footer">
           <button type="button" class="btn btn-primary" @click="closeApiKeyDialog()">完成</button>
         </div>
+      </div>
       </div>
     </section>
   </div>
 
   <!-- ── ADD ACCOUNT MODAL ── -->
   <div class="overlay" x-show="showAdd" x-cloak @keydown.escape.window="showAdd=false">
-    <div class="modal" @click.stop>
+    <div class="modal modal-fill" @click.stop>
       <div class="modal-header">
         <span class="modal-title" x-text="accountEditIndex !== null ? '修改 Codex 账号' : '添加 Codex 账号'"></span>
         <button type="button" class="modal-close" aria-label="关闭" @click="showAdd=false">
@@ -800,36 +811,49 @@ window.addEventListener('unhandledrejection', e => console.error('[PROMISE]', e.
         <button type="button" class="tab-item" :aria-pressed="af.mode==='json'" :class="af.mode==='json'&&'active'" @click="af.mode='json'">粘贴 auth.json</button>
         <button type="button" class="tab-item" :aria-pressed="af.mode==='manual'" :class="af.mode==='manual'&&'active'" @click="af.mode='manual'">手动填写</button>
       </div>
-      <div class="form-row" x-show="af.mode!=='browser'">
-        <label class="form-label">账号名称（可选）</label>
-        <input type="text" x-model="af.name" placeholder="如：账号 1">
+
+      <div class="modal-scroll">
+      <!-- 基本信息 -->
+      <div class="form-grid" x-show="af.mode!=='browser'">
+        <div class="form-row">
+          <label class="form-label">账号名称 <span class="form-optional">可选</span></label>
+          <input type="text" x-model="af.name" placeholder="如：账号 1">
+        </div>
+        <div class="form-row">
+          <label class="form-label">代理 URL <span class="form-optional">可选</span></label>
+          <input type="text" class="mono" x-model="af.proxy" placeholder="http://127.0.0.1:7890">
+        </div>
       </div>
-      <div class="form-row" x-show="af.mode!=='browser'">
-        <label class="form-label">代理 URL（可选）</label>
-        <input type="text" class="mono" x-model="af.proxy" placeholder="如：http://127.0.0.1:7890">
-      </div>
-      <button x-show="af.mode==='browser'" type="button" class="btn btn-primary" @click="startBrowserOAuthLogin()">登录 OpenAI</button>
+
+      <!-- 浏览器登录 -->
+      <button x-show="af.mode==='browser'" type="button" class="btn btn-primary btn-block oauth-login-btn" @click="startBrowserOAuthLogin()">打开 OpenAI 授权页</button>
+
+      <!-- 粘贴 auth.json -->
       <div x-show="af.mode==='json'">
         <div class="form-row">
           <label class="form-label">auth.json 内容</label>
-          <textarea x-model="af.authJson" rows="5"></textarea>
+          <textarea x-model="af.authJson" rows="6" placeholder="粘贴 auth.json 全文"></textarea>
         </div>
       </div>
+
+      <!-- 手动填写 -->
       <div x-show="af.mode==='manual'">
         <div class="form-row">
-          <label class="form-label">Access Token</label>
+          <label class="form-label">Access Token <span class="form-required">必填</span></label>
           <input type="text" class="mono" x-model="af.access_token" :placeholder="accountEditIndex !== null ? '留空保持原值' : ''">
         </div>
         <div class="form-row">
-          <label class="form-label">Account ID</label>
+          <label class="form-label">Account ID <span class="form-required">必填</span></label>
           <input type="text" class="mono" x-model="af.account_id">
         </div>
         <div class="form-row">
-          <label class="form-label" x-text="accountEditIndex !== null ? 'Refresh Token' : 'Refresh Token（可选）'"></label>
+          <label class="form-label">Refresh Token <span class="form-optional">可选</span></label>
           <input type="text" class="mono" x-model="af.refresh_token" :placeholder="accountEditIndex !== null ? '留空保持原值' : ''">
         </div>
       </div>
-      <div class="modal-footer">
+      </div>
+
+      <div class="modal-footer" x-show="af.mode!=='browser' || accountEditIndex!==null">
         <button type="button" class="btn" @click="showAdd=false">取消</button>
         <button type="button" class="btn btn-primary" x-show="af.mode!=='browser' || accountEditIndex!==null" @click="submitAdd()" :class="{'btn-dis':loading.addAcc}">
           <svg x-show="loading.addAcc" class="spin" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 11-6.22-8.56"/></svg>
@@ -841,7 +865,7 @@ window.addEventListener('unhandledrejection', e => console.error('[PROMISE]', e.
 
   <!-- ── ADD WORKBUDDY ACCOUNT MODAL ── -->
   <div class="overlay" x-show="showWbAdd" x-cloak @keydown.escape.window="showWbAdd=false">
-    <div class="modal" @click.stop style="max-width:480px">
+    <div class="modal modal-md" @click.stop>
       <div class="modal-header">
         <span class="modal-title">添加 WorkBuddy 账号</span>
         <button type="button" class="modal-close" aria-label="关闭" @click="showWbAdd=false">
@@ -856,10 +880,9 @@ window.addEventListener('unhandledrejection', e => console.error('[PROMISE]', e.
         </select>
       </div>
       <div class="form-row">
-        <label class="form-label">代理 URL（可选）</label>
-        <input type="text" class="mono" x-model="wbAdd.proxy" placeholder="如：http://127.0.0.1:7890">
+        <label class="form-label">代理 URL <span class="form-optional">可选</span></label>
+        <input type="text" class="mono" x-model="wbAdd.proxy" placeholder="http://127.0.0.1:7890">
       </div>
-      <p class="text-muted text-sm" style="margin-bottom:10px">将打开 WorkBuddy 官方授权页完成登录，授权成功后自动添加账号并获取模型目录。国际版首次登录可能需要选择注册地区。</p>
       <div class="modal-footer">
         <button type="button" class="btn" @click="showWbAdd=false">取消</button>
         <button type="button" class="btn btn-primary" @click="startWorkbuddyLogin()" :class="{'btn-dis':wbStarting}">
@@ -872,20 +895,22 @@ window.addEventListener('unhandledrejection', e => console.error('[PROMISE]', e.
 
   <!-- ── EDIT WORKBUDDY ACCOUNT MODAL ── -->
   <div class="overlay" x-show="showWbEdit" x-cloak @keydown.escape.window="showWbEdit=false">
-    <div class="modal" @click.stop style="max-width:480px">
+    <div class="modal modal-md" @click.stop>
       <div class="modal-header">
         <span class="modal-title">修改 WorkBuddy 账号</span>
         <button type="button" class="modal-close" aria-label="关闭" @click="showWbEdit=false">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
         </button>
       </div>
-      <div class="form-row">
-        <label class="form-label">账号名称（可选）</label>
-        <input type="text" x-model="wbEdit.name" placeholder="如：WorkBuddy 账号 1">
-      </div>
-      <div class="form-row">
-        <label class="form-label">代理 URL（可选）</label>
-        <input type="text" class="mono" x-model="wbEdit.proxy" placeholder="如：http://127.0.0.1:7890">
+      <div class="form-grid">
+        <div class="form-row">
+          <label class="form-label">账号名称 <span class="form-optional">可选</span></label>
+          <input type="text" x-model="wbEdit.name" placeholder="如：WorkBuddy 账号 1">
+        </div>
+        <div class="form-row">
+          <label class="form-label">代理 URL <span class="form-optional">可选</span></label>
+          <input type="text" class="mono" x-model="wbEdit.proxy" placeholder="http://127.0.0.1:7890">
+        </div>
       </div>
       <div class="modal-footer">
         <button type="button" class="btn" @click="showWbEdit=false">取消</button>
@@ -899,7 +924,7 @@ window.addEventListener('unhandledrejection', e => console.error('[PROMISE]', e.
 
   <!-- ── BATCH IMPORT MODAL ── -->
   <div class="overlay" x-show="showBatchImport" x-cloak @keydown.escape.window="showBatchImport=false">
-    <div class="modal" @click.stop style="max-width:550px">
+    <div class="modal modal-lg" @click.stop>
       <div class="modal-header">
         <span class="modal-title">批量导入账号</span>
         <button type="button" class="modal-close" aria-label="关闭" @click="showBatchImport=false">
@@ -908,21 +933,21 @@ window.addEventListener('unhandledrejection', e => console.error('[PROMISE]', e.
       </div>
       
       <div class="form-row">
-        <label class="form-label">从 TXT 读取</label>
-        <input type="file" accept=".txt" @change="handleBatchImportFile($event)" style="padding: 6px 0;">
+        <label class="form-label">从 TXT 文件读取</label>
+        <input type="file" accept=".txt" @change="handleBatchImportFile($event)">
       </div>
-      
+
       <div class="form-row">
         <label class="form-label">Refresh Token（每行一个）</label>
         <textarea x-model="batchImportText" rows="6"></textarea>
       </div>
 
-      <div x-show="batchImportResults && batchImportResults.length > 0" class="form-row" style="max-height: 180px; overflow-y: auto; border: 1px solid var(--border); border-radius: 8px; padding: 10px; background: #FAF9F6;">
-        <label class="form-label" style="margin-bottom: 6px;">导入结果：</label>
+      <div x-show="batchImportResults && batchImportResults.length > 0" class="import-results">
+        <div class="import-results-title">导入结果：</div>
         <template x-for="(res, idx) in batchImportResults" :key="idx">
-          <div class="text-xs" style="margin-bottom: 4px; display: flex; justify-content: space-between;">
-            <span class="mono" x-text="res.token"></span>
-            <span :class="res.status === 'success' ? 'badge badge-ok' : 'badge badge-err'" x-text="res.status === 'success' ? '成功' : '失败: ' + res.error"></span>
+          <div class="import-result-row">
+            <span class="mono text-xs" x-text="res.token"></span>
+            <span class="badge" :class="res.status === 'success' ? 'badge-ok' : 'badge-err'" x-text="res.status === 'success' ? '成功' : '失败: ' + res.error"></span>
           </div>
         </template>
       </div>
@@ -938,51 +963,53 @@ window.addEventListener('unhandledrejection', e => console.error('[PROMISE]', e.
   </div>
 
 <!-- Admin login modal -->
-<div
-  x-show="showAdminModal"
-  x-cloak
-  class="modal-backdrop"
-  @keydown.enter="submitAdminLogin()"
->
-  <div class="modal-box" @click.stop>
-    <div class="modal-title">管理员登录</div>
-    <input
-      type="password"
-      x-model="adminPwd"
-      class="input"
-      placeholder="管理员密码"
-      autofocus
-      @keydown.enter.prevent="submitAdminLogin()"
-    />
-    <div x-show="adminErr" class="input-error" x-text="adminErr"></div>
-    <button
-      type="button"
-      class="btn btn-primary w-full"
-      @click="submitAdminLogin()"
-      :disabled="adminSubmitting"
-      :class="{'btn-loading':adminSubmitting}"
-    >
-      <svg x-show="adminSubmitting" class="spin" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 11-6.22-8.56"/></svg>
-      登录
-    </button>
+<div class="overlay" x-show="showAdminModal" x-cloak @keydown.escape.window="showAdminModal=false">
+  <div class="modal modal-sm" @click.stop>
+    <div class="modal-header">
+      <span class="modal-title">管理员登录</span>
+      <button type="button" class="modal-close" aria-label="关闭" @click="showAdminModal=false">×</button>
+    </div>
+    <div class="form-row">
+      <input
+        type="password"
+        x-model="adminPwd"
+        placeholder="管理员密码"
+        aria-label="管理员密码"
+        autofocus
+        @keydown.enter.prevent="submitAdminLogin()"
+      />
+    </div>
+    <div x-show="adminErr" class="input-error text-sm mb-3" x-text="adminErr"></div>
+    <div class="modal-footer">
+      <button
+        type="button"
+        class="btn btn-primary btn-block"
+        @click="submitAdminLogin()"
+        :disabled="adminSubmitting"
+        :class="{'btn-loading':adminSubmitting}"
+      >
+        <svg x-show="adminSubmitting" class="spin" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 11-6.22-8.56"/></svg>
+        登录
+      </button>
+    </div>
   </div>
 </div>
 
 <!-- Provider add/edit modal -->
 <div class="overlay" x-show="showProvider" x-cloak @keydown.escape.window="showProvider=false">
-  <div class="modal" style="max-width:520px">
+  <div class="modal">
     <div class="modal-header">
       <div class="modal-title" x-text="pf.index==null ? '添加提供商' : '修改提供商'"></div>
       <button type="button" class="modal-close" aria-label="关闭" @click="showProvider=false">×</button>
     </div>
-    <div class="modal-body">
-      <div class="form-row">
-        <label class="form-label">提供商预设</label>
-        <select x-model="pf.preset" @change="applyProviderPreset()">
-          <option value="">自定义…</option>
-          <template x-for="ps in providerPresets" :key="ps.key"><option :value="ps.key" x-text="ps.label"></option></template>
-        </select>
-      </div>
+    <div class="form-row">
+      <label class="form-label">提供商预设</label>
+      <select x-model="pf.preset" @change="applyProviderPreset()">
+        <option value="">自定义…</option>
+        <template x-for="ps in providerPresets" :key="ps.key"><option :value="ps.key" x-text="ps.label"></option></template>
+      </select>
+    </div>
+    <div class="form-grid">
       <div class="form-row">
         <label class="form-label">模型前缀</label>
         <input type="text" x-model="pf.name" placeholder="如 deepseek">
@@ -995,24 +1022,26 @@ window.addEventListener('unhandledrejection', e => console.error('[PROMISE]', e.
           <option value="google">Google Gemini</option>
         </select>
       </div>
-      <div class="form-row">
-        <label class="form-label">Base URL</label>
-        <input type="text" class="mono" x-model="pf.base_url">
+    </div>
+    <div class="form-row">
+      <label class="form-label">Base URL</label>
+      <input type="text" class="mono" x-model="pf.base_url">
+    </div>
+    <div class="form-row">
+      <label class="form-label">上游 API Key（每行一个）</label>
+      <textarea class="mono" rows="3" x-model="pf.api_key" :placeholder="pf.index==null ? '' : '留空保持原值'"></textarea>
+    </div>
+    <div class="form-row">
+      <label class="form-label">模型列表（可留空）</label>
+      <textarea x-model="pf.models" rows="3" placeholder="每行一个，可填写 别名=上游模型 ID"></textarea>
+      <div class="flex justify-end mt-2">
+        <button type="button" class="btn btn-sm" @click="fetchProviderModelsLive()" :class="{'btn-loading':loading.fetchModels}">从上游获取模型</button>
       </div>
-      <div class="form-row">
-        <label class="form-label">上游 API Key（每行一个）</label>
-        <textarea class="mono" rows="3" x-model="pf.api_key" :placeholder="pf.index==null ? '' : '留空保持原值'"></textarea>
-      </div>
-      <div class="form-row">
-        <label class="form-label">模型列表（可留空）</label>
-        <textarea x-model="pf.models" rows="3" placeholder="每行一个，可填写 别名=上游模型 ID"></textarea>
-        <button type="button" class="btn btn-sm mt-2" @click="fetchProviderModelsLive()" :class="{'btn-loading':loading.fetchModels}">获取模型</button>
-      </div>
-      <p class="text-muted text-sm">调用格式 <code class="mono" x-text="(pf.name || '前缀') + '/模型ID或别名'"></code></p>
     </div>
     <div class="modal-footer">
-      <button type="button" class="btn" @click="showProvider=false">取消</button>
-      <button type="button" class="btn btn-primary" @click="saveProvider()" :class="{'btn-loading':loading.saveProvider}">保存</button>
+        <button type="button" class="btn" @click="showProvider=false">取消</button>
+        <button type="button" class="btn btn-primary" @click="saveProvider()" :class="{'btn-loading':loading.saveProvider}">保存</button>
+      </div>
     </div>
   </div>
 </div>

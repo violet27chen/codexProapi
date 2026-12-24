@@ -310,9 +310,23 @@ print(result.data[0].url)`;
         },
 
         /* ── init ── */
+        pageFromPath() {
+            const seg = location.pathname.replace(/^\/+|\/+$/g, '');
+            if (!seg) return 'dashboard';
+            const map = { 'api-keys': 'apiKeys' };
+            const page = map[seg] || seg;
+            return ['dashboard', 'accounts', 'workbuddy', 'providers', 'models', 'usage', 'logs', 'apiKeys', 'settings'].includes(page) ? page : null;
+        },
+        pagePath(page) {
+            if (page === 'dashboard') return '/';
+            if (page === 'apiKeys') return '/api-keys';
+            return '/' + page;
+        },
         navigate(page) {
             this.page = page;
             this.menuOpen = false;
+            const path = this.pagePath(page);
+            if (location.pathname !== path) history.pushState({}, '', path);
             if (page === 'accounts' || page === 'workbuddy') { this.loadAccounts(); this.loadUsage(); }
             if (page === 'models' || page === 'settings') this.loadModels();
             if (page === 'providers') this.loadProviders();
@@ -347,6 +361,14 @@ print(result.data[0].url)`;
                 this.showAdminModal = true;
                 await this.waitAdminLogin();
             }
+
+            // 深链接：刷新后停留在当前页
+            const initialPage = this.pageFromPath();
+            if (initialPage && initialPage !== this.page) this.navigate(initialPage);
+            window.addEventListener('popstate', () => {
+                const p = this.pageFromPath();
+                if (p && p !== this.page) this.navigate(p);
+            });
 
             await Promise.all([
                 this.loadVer(),
@@ -426,8 +448,8 @@ print(result.data[0].url)`;
             if (o === 'success') {
                 this.toast2('OAuth 登录成功，账号已添加', 'success');
                 await this.loadAccounts();
-                this.page = 'accounts';
-                history.replaceState({}, '', '/');
+                this.navigate('accounts');
+                history.replaceState({}, '', '/accounts');
             } else if (o === 'error') {
                 this.toast2('OAuth 错误：' + (p.get('msg') || '未知'), 'error');
                 history.replaceState({}, '', '/');
@@ -642,7 +664,7 @@ print(result.data[0].url)`;
                         if (win) win.location.href = url; else window.open(url, '_blank', 'noopener');
                         this.deviceLogin = { status: 'pending', message: d.message || '请在新标签页完成授权', user_code: d.user_code, verification_uri: d.verification_uri };
                         this.showAdd = false;
-                        this.page = 'accounts';
+                        this.navigate('accounts');
                         this.toast2('已在新标签页打开授权页，验证码：' + d.user_code, 'info');
                     } else {
                         if (win) win.close();
@@ -733,7 +755,7 @@ print(result.data[0].url)`;
                         else window.open(flow.auth_url, '_blank', 'noopener');
                     } else if (win) win.close();
                     this.showWbAdd = false;
-                    this.page = 'workbuddy';
+                    this.navigate('workbuddy');
                     this.toast2('已在新标签页打开 WorkBuddy 授权页', 'info');
                     this.scheduleWbPoll();
                 } catch (e) {
@@ -1245,6 +1267,9 @@ print(result.data[0].url)`;
             if (t.out != null) parts.push('出 ' + t.out);
             if (t.total != null) parts.push('总 ' + t.total);
             return parts.join(' / ');
+        },
+        endpointUrl(ep) {
+            return `${this.baseUrl}${ep.path}`;
         },
         async copyTxt(txt) {
             try { await navigator.clipboard.writeText(txt); this.toast2('已复制', 'success'); } catch { this.toast2('复制失败', 'error'); }

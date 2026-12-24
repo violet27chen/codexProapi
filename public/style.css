@@ -75,35 +75,6 @@ svg { flex: none; stroke-linecap: round; stroke-linejoin: round; }
 .dot-err { background: var(--err-fg); }
 .dot-gray { background: var(--text-dim); }
 
-/* ── Admin Login Modal ── */
-.modal-backdrop {
-  position: fixed;
-  inset: 0;
-  background: rgba(17, 17, 17, 0.55);
-  backdrop-filter: blur(8px);
-  z-index: 9999;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 24px;
-}
-.modal-box {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 32px;
-  width: 100%;
-  max-width: 380px;
-  box-shadow: 0 24px 48px -12px rgba(0, 0, 0, 0.18);
-}
-.modal-title {
-  font-size: 1.1rem;
-  font-weight: 600;
-  color: var(--text);
-  margin-bottom: 4px;
-}
-.modal-box > .modal-title { margin-bottom: 16px; }
-
 /* Workspace */
 .main-area {
   margin-left: var(--sidebar-w);
@@ -244,6 +215,40 @@ svg { flex: none; stroke-linecap: round; stroke-linejoin: round; }
 .overview-grid .recent-panel .empty { text-align: center; }
 .endpoints-panel td:first-child { width: 55px; }
 .endpoints-panel td:last-child { max-width: 140px; color: var(--text-dim); }
+.endpoint-path { display: flex; align-items: center; gap: 6px; }
+.endpoint-path > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.endpoint-copy {
+  display: inline-flex; align-items: center; padding: 3px; border-radius: 6px;
+  color: var(--text-dim); flex: none; margin-left: auto;
+}
+.endpoint-copy:hover { color: var(--primary); background: var(--accent-bg); }
+.provider-models {
+  display: inline-block; max-width: 240px; overflow: hidden;
+  text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom;
+}
+.device-code { font-size: 1.25rem; font-weight: 600; letter-spacing: 1px; }
+.log-output {
+  white-space: pre-wrap; overflow-wrap: anywhere;
+  max-height: 180px; overflow: auto; margin: 0;
+}
+.region-select { width: auto; min-width: 180px; max-width: 100%; }
+.input-sm { max-width: 160px; }
+.modal-sm { max-width: 400px; }
+.modal-md { max-width: 480px; }
+.modal-lg { max-width: 560px; }
+summary { cursor: pointer; }
+.btn-block { width: 100%; }
+.import-results {
+  max-height: 180px; overflow-y: auto; margin-bottom: 20px;
+  border: 1px solid var(--border); border-radius: 8px;
+  padding: 10px 12px; background: var(--bg);
+}
+.import-results-title { font-size: 0.8rem; font-weight: 700; color: var(--text-muted); margin-bottom: 6px; }
+.import-result-row {
+  display: flex; justify-content: space-between; align-items: center;
+  gap: 8px; margin-bottom: 4px;
+}
+.import-result-row:last-child { margin-bottom: 0; }
 
 .key-status { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .key-panel .table-wrap { overflow-wrap: anywhere; }
@@ -337,6 +342,10 @@ td { color: var(--text-muted); overflow-wrap: anywhere; }
 .records td { min-width: 78px; }
 .records td[data-label="账号"], .records td[data-label="路径"], .records td[data-label="模型 ID"] { min-width: 140px; }
 .records td[data-label="操作"] { white-space: nowrap; text-align: right; }
+.records td[data-label="操作"] .btn {
+  margin-left: 2px;
+}
+.records td[data-label="操作"] .btn:first-child { margin-left: 0; }
 .records:has(td[data-label="操作"]) th:last-child { text-align: right; }
 .records td[data-label="操作"] .btn {
   padding-inline: 7px; font-weight: 500; background: transparent; border-color: transparent;
@@ -408,6 +417,18 @@ tbody tr:hover { background: #f9faff; }
 .form-row {
   margin-bottom: 20px;
 }
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 14px;
+  margin-bottom: 20px;
+}
+.form-grid .form-row { margin-bottom: 0; }
+.form-optional, .form-required {
+  font-size: 11px; font-weight: 500; margin-left: 2px;
+}
+.form-optional { color: var(--text-dim); }
+.form-required { color: var(--err-fg); }
 .form-label {
   display: block;
   font-size: 0.8rem;
@@ -468,7 +489,9 @@ textarea {
 .overlay {
   position: fixed;
   inset: 0;
-  background: rgba(0,0,0,0.3);
+  background: rgba(21, 27, 44, 0.45);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
   z-index: 100;
   display: flex;
   align-items: center;
@@ -486,13 +509,32 @@ textarea {
   overflow-y: auto;
   box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
 }
+.modal-fill {
+  height: 560px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.modal-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+.modal-scroll-center {
+  justify-content: center;
+}
+.oauth-login-btn {
+  margin-block: auto;
+}
 .modal-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 24px;
+  margin-bottom: 20px;
   border-bottom: 1px solid var(--border);
-  padding-bottom: 16px;
+  padding-bottom: 14px;
 }
 .modal-title {
   font-size: 1.05rem;
@@ -514,9 +556,9 @@ textarea {
   display: flex;
   gap: 10px;
   justify-content: flex-end;
-  padding-top: 20px;
+  padding-top: 16px;
   border-top: 1px solid var(--border);
-  margin-top: 24px;
+  margin-top: 20px;
 }
 
 /* ── Toast Notifications ── */
@@ -547,12 +589,18 @@ textarea {
 .flex { display: flex; }
 .items-center { align-items: center; }
 .justify-between { justify-content: space-between; }
+.justify-end { justify-content: flex-end; }
 .gap-2 { gap: 8px; }
 .gap-3 { gap: 12px; }
 .mt-1 { margin-top: 4px; }
 .mt-2 { margin-top: 8px; }
 .mt-3 { margin-top: 16px; }
+.mb-1 { margin-bottom: 4px; }
+.mb-3 { margin-bottom: 12px; }
+.ml-1 { margin-left: 4px; }
+.ml-2 { margin-left: 8px; }
 .ml-auto { margin-left: auto; }
+.flex-wrap { flex-wrap: wrap; }
 .hr { border: none; border-top: 1px solid var(--border); margin: 24px 0; }
 .empty { text-align: center; padding: 48px; color: var(--text-dim); font-size: 0.88rem; }
 
@@ -567,7 +615,6 @@ textarea {
 
 :focus-visible { outline: 2px solid var(--border-focus); outline-offset: 3px; }
 .input-row > *, .flex > * { min-width: 0; }
-.modal-box .w-full { width: 100%; margin-top: 14px; }
 .input-error, .text-err { color: var(--err-fg); }
 .text-ok { color: var(--ok-fg); }
 .text-muted, .mono, .modal { overflow-wrap: anywhere; }
@@ -619,14 +666,15 @@ textarea {
   .btn, .tab-item { min-height: 40px; }
   .btn-sm { min-height: 36px; }
   .range-switch button, .language-switch button, .text-action { min-height: 34px; }
-  .modal, .modal-box { padding: 20px; max-height: 88dvh; overflow-y: auto; }
+  .modal { padding: 20px; max-height: 88dvh; overflow-y: auto; }
   .modal .tab-item { padding: 7px 9px; }
   .modal input, .modal textarea, .modal select { font-size: 16px; }
-  .overlay, .modal-backdrop { padding: 12px; }
+  .overlay { padding: 12px; }
   .toast { inset: auto 16px 16px auto; max-width: calc(100vw - 32px); }
   .tab-item { padding: 8px 12px; }
   .form-row input[type=file] { max-width: 100%; }
   .modal .flex, .settings-grid .flex { flex-wrap: wrap; }
+  .form-grid { grid-template-columns: minmax(0, 1fr); }
   .usage-filters label { max-width: none; }
   .stat-card { padding: 15px; }
   .stat-value { font-size: 25px; margin-top: 6px; }
@@ -661,6 +709,7 @@ textarea {
   .records td[data-label="操作"] { padding-left: 0; white-space: normal; }
   .records td.empty { display: block; padding: 36px 12px; }
   .records .flex { flex-wrap: wrap; }
+  .provider-models { white-space: normal; max-width: none; }
 }
 @media (max-width: 600px) {
   .overview-status, .address-copy { width: 100%; }
