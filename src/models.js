@@ -5,12 +5,16 @@
  * 探测结果缓存 1 小时；可通过 /api/models/refresh 强制刷新。
  */
 import { randomUUID } from 'crypto';
+import { existsSync, readFileSync } from 'fs';
+import { dirname, join } from 'path';
+import { fileURLToPath } from 'url';
 import { loadAccountsForProxy } from './accounts.js';
 import { isAccountUnavailable, markAccountUnavailable } from './accountStatus.js';
 import { refreshTokenByAccountId } from './tokenRefresh.js';
 import { getProxyAgent } from './proxyAgent.js';
 import { parseModelCatalog } from './modelCatalog.js';
 import { createSSEParser } from './sse.js';
+import { saveJsonState } from './persist.js';
 
 const BACKEND_URL = 'https://chatgpt.com/backend-api/codex/responses';
 const MODELS_URL = 'https://chatgpt.com/backend-api/codex/models?client_version=1.0.0';
@@ -44,6 +48,39 @@ let modelIds = [];
 let catalogError = null;
 let probePromise = null; // 单飞：并发调用复用同一 promise
 let probeGeneration = 0;
+
+// 探测结果持久化到 data/models_cache.json（Supabase 模式下随状态同步），
+// 避免重启 / serverless 冷启动后可用模型长时间归零。惰性加载：必须在
+// hydrateFromCloud 写回文件之后的首次访问时读取。
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const DATA_DIR = process.env.CODEX_DATA_DIR || join(__dirname, '..', 'data');
+const CACHE_FILE = join(DATA_DIR, 'models_cache.json');
+let cacheLoaded = false;
+
+function loadPersistedCache() {
+  if (cacheLoaded) return;
+  cacheLoaded = true;
+  try {
+    if (!existsSync(CACHE_FILE)) return;
+    const data = JSON.parse(readFileSync(CACHE_FILE, 'utf8'));
+    if (!data || typeof data !== 'object') return;
+    if (Number.isFinite(data.lastProbed)) cache.lastProbed = data.lastProbed;
+    if (data.results && typeof data.results === 'object') cache.results = data.results;
+    if (Array.isArray(data.modelIds)) modelIds = data.modelIds.filter((id) => typeof id === 'string');
+    if (typeof data.catalogError === 'string') catalogError = data.catalogError;
+  } catch {}
+}
+
+function persistCache() {
+  try {
+    saveJsonState(CACHE_FILE, {
+      lastProbed: cache.lastProbed,
+      results: cache.results,
+      modelIds,
+      catalogError,
+    });
+  } catch {}
+}
 
 function clearModelCache() {
   cache.lastProbed = 0;
@@ -236,6 +273,7 @@ async function probeModel(modelId, auth) {
  */
 function probeAll() {
   if (probePromise) return probePromise;
+  loadPersistedCache();
   const generation = probeGeneration;
   probePromise = (async () => {
     const auths = loadAccountsForProxy().filter(
@@ -247,6 +285,7 @@ function probeAll() {
       cache.results = {};
       modelIds = [];
       catalogError = null;
+      persistCache();
       return;
     }
     cache.inProgress = true;
@@ -255,13 +294,17 @@ function probeAll() {
       const catalogByAccount = new Map();
       const discoveredIds = new Set();
       catalogError = null;
+      let catalogAttempts = 0;
+      let catalogSuccess = 0;
       for (const candidate of auths) {
         if (generation !== probeGeneration) return;
         if (isAccountUnavailable(candidate.accountId)) continue;
+        catalogAttempts++;
         const probeAuth = { ...candidate };
         try {
           const ids = await fetchModelCatalog(probeAuth);
           catalogByAccount.set(candidate.accountId, ids);
+          catalogSuccess++;
           ids.forEach((id) => discoveredIds.add(id));
         } catch (e) {
           catalogError = catalogError ? `${catalogError}; ${e.message}` : e.message;
@@ -271,7 +314,16 @@ function probeAll() {
         }
       }
       if (generation !== probeGeneration) return;
-      modelIds = [...discoveredIds];
+      if (catalogSuccess === 0) {
+        // 所有账号目录获取失败：保留上一次结果，避免可用模型被清零
+        catalogError = catalogError || '所有账号的模型目录获取失败';
+        cache.lastProbed = Date.now();
+        return;
+      }
+      // 目录完整获取时才收缩列表；部分失败时与旧列表取并集，防止模型被误删
+      modelIds = catalogSuccess === catalogAttempts
+        ? [...discoveredIds]
+        : [...new Set([...modelIds, ...discoveredIds])];
 
       for (const modelId of modelIds) {
         if (generation !== probeGeneration) return;
@@ -293,6 +345,11 @@ function probeAll() {
           }
           await new Promise((res) => setTimeout(res, 100));
         }
+        if (accountResults.length === 0 && cache.results[modelId]) {
+          // 本次目录未覆盖该模型：沿用旧结果而不是误判为不可用
+          newResults[modelId] = cache.results[modelId];
+          continue;
+        }
         const availableResults = accountResults.filter((r) => r.available);
         const available = availableResults.length > 0;
         const result = available
@@ -311,6 +368,7 @@ function probeAll() {
       if (generation !== probeGeneration) return;
       cache.results = newResults;
       cache.lastProbed = Date.now();
+      persistCache();
     } finally {
       cache.inProgress = false;
     }
@@ -334,6 +392,7 @@ export async function refreshModels() {
  * 后台懒探测：缓存过期且没有进行中，启动一次（fire-and-forget）
  */
 function maybeProbeInBackground() {
+  loadPersistedCache();
   if (probePromise) return;
   if (Date.now() - cache.lastProbed < CACHE_TTL_MS) return;
   probeAll().catch((e) => console.error('[models] 探测异常:', e.message));
@@ -365,6 +424,7 @@ export function getDefaultChatModel() {
  * 获取完整的探测状态（用于前端 /api/models 详细页）
  */
 export function getModelsStatus() {
+  loadPersistedCache();
   maybeProbeInBackground();
   const models = modelIds.map((id) => ({
     id,
