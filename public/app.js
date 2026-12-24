@@ -6,6 +6,8 @@ function app() {
         /* ── state ── */
         page: 'dashboard',
         menuOpen: false,
+        themeMenuOpen: false,
+        theme: 'system', // 'light' | 'dark' | 'system'
         activityHours: 24,
         exampleApi: 'chat',
         exampleLang: 'curl',
@@ -310,6 +312,25 @@ print(result.data[0].url)`;
         },
 
         /* ── init ── */
+        initTheme() {
+            const saved = localStorage.getItem('theme');
+            if (saved === 'light' || saved === 'dark' || saved === 'system') {
+                this.theme = saved;
+            }
+            this.applyTheme();
+            window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => this.applyTheme());
+        },
+        applyTheme() {
+            const effective = this.theme === 'system'
+                ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+                : this.theme;
+            document.documentElement.setAttribute('data-theme', effective);
+        },
+        setTheme(t) {
+            this.theme = t;
+            localStorage.setItem('theme', t);
+            this.applyTheme();
+        },
         pageFromPath() {
             const seg = location.pathname.replace(/^\/+|\/+$/g, '');
             if (!seg) return 'dashboard';
@@ -343,6 +364,7 @@ print(result.data[0].url)`;
             });
         },
         async init() {
+            this.initTheme();
             this.$watch('imageModelsAvailable', available => {
                 if (!available && this.exampleApi === 'images') this.exampleApi = 'chat';
             });

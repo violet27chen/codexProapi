@@ -8,9 +8,15 @@ import '../src/serverlessEnv.js';
 import express from 'express';
 import { hydrateFromCloud, flushPending, enabled as persistEnabled } from '../src/persist.js';
 import { app as coreApp, initServerlessState } from '../src/index.js';
+import { readFileSync } from 'fs';
+import { fileURLToPath } from 'url';
+import { dirname, join } from 'path';
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
 
 let initialized = false;
 let initPromise = null;
+let indexHtml = null;
 
 async function ensureReady() {
   if (initialized) return;
@@ -50,10 +56,27 @@ app.use(async (req, res, next) => {
       };
     }
 
-    return coreApp(req, res, next);
+    // SPA 页面回退：非 API 路径的 GET 请求返回 index.html
+    if (req.method === 'GET' && !req.accepts('html')) return next();
+    if (
+      /^\/(api|v1|auth|p|health|chat|responses)(\/|$)/.test(req.path) ||
+      req.path.startsWith('/cloud-function/')
+    ) {
+      return coreApp(req, res, next);
+    }
+    if (!indexHtml) {
+      try {
+        indexHtml = readFileSync(join(__dirname, '..', 'public', 'index.html'), 'utf8');
+      } catch (e) {
+        console.error('[edgeone] 读取 index.html 失败:', e.message);
+        return res.status(500).json({ error: '静态文件加载失败' });
+      }
+    }
+    res.set({ 'Cache-Control': 'no-cache, no-store, must-revalidate', 'Pragma': 'no-cache', 'Expires': '0' });
+    res.send(indexHtml);
   } catch (e) {
-    console.error('[edgeone] 初始化失败:', e);
-    return res.status(500).json({ error: '服务初始化失败', detail: e.message });
+    console.error('[edgeone] 请求处理失败:', e);
+    return res.status(500).json({ error: '服务异常', detail: e.message });
   }
 });
 
