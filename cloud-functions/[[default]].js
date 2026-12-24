@@ -139,9 +139,9 @@ window.addEventListener('unhandledrejection', e => console.error('[PROMISE]', e.
             <svg x-show="theme==='system'" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
           </button>
           <div class="theme-menu" x-show="themeMenuOpen" x-cloak>
-            <button type="button" :class="theme==='light'?'active'" @click="setTheme('light')">亮色</button>
-            <button type="button" :class="theme==='dark'?'active'" @click="setTheme('dark')">暗色</button>
-            <button type="button" :class="theme==='system'?'active'" @click="setTheme('system')">跟随系统</button>
+            <button type="button" :class="theme==='light'?'active':''" @click="setTheme('light')">亮色</button>
+            <button type="button" :class="theme==='dark'?'active':''" @click="setTheme('dark')">暗色</button>
+            <button type="button" :class="theme==='system'?'active':''" @click="setTheme('system')">跟随系统</button>
           </div>
         </div>
         <button type="button" x-show="adminConfigured && adminAuthenticated" class="admin-logout ml-auto" @click="logoutAdmin()">退出登录</button>
@@ -420,7 +420,7 @@ window.addEventListener('unhandledrejection', e => console.error('[PROMISE]', e.
           <h2 class="panel-heading">Token 刷新</h2>
           <div class="text-sm text-muted mb-2">
             <span x-text="refreshStatus.active ? '启用中' : '未启用'"></span>
-            <span x-show="refreshStatus.lastRun" class="ml-2">上次运行: <time x-text="formatRefreshTime(refreshStatus.lastRun)"></time></span>
+            <span x-show="refreshStatus.lastRun" class="ml-2">上次运行: <time x-text="fmtTime(refreshStatus.lastRun)"></time></span>
           </div>
           <button type="button" class="btn" :disabled="loading.refreshTokens" @click="doRefreshTokens()">立即刷新</button>
         </div>
@@ -613,12 +613,12 @@ window.addEventListener('unhandledrejection', e => console.error('[PROMISE]', e.
         <label class="form-label">Refresh Token 列表</label>
         <textarea x-model="batchImportText" rows="6" placeholder="每行一个 Refresh Token"></textarea>
       </div>
-      <div class="import-results" x-show="batchImportResults">
-        <template x-for="r in batchImportResults" :key="r.token">
-          <div class="import-result-row" :class="r.ok ? 'text-ok' : 'text-err'">
-            <span x-text="r.ok ? '✓' : '✗'"></span>
-            <code class="mono" x-text="r.token.slice(0, 16) + '…'"></code>
-            <span x-text="r.msg"></span>
+      <div x-show="batchImportResults && batchImportResults.length > 0" class="import-results">
+        <div class="import-results-title">导入结果：</div>
+        <template x-for="(res, idx) in batchImportResults" :key="idx">
+          <div class="import-result-row">
+            <span class="mono text-xs" x-text="res.token"></span>
+            <span class="badge" :class="res.status === 'success' ? 'badge-ok' : 'badge-err'" x-text="res.status === 'success' ? '成功' : '失败: ' + res.error"></span>
           </div>
         </template>
       </div>

@@ -86,9 +86,9 @@ window.addEventListener('unhandledrejection', e => console.error('[PROMISE]', e.
             <svg x-show="theme==='system'" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
           </button>
           <div class="theme-menu" x-show="themeMenuOpen" x-cloak>
-            <button type="button" :class="theme==='light'?'active'" @click="setTheme('light')">亮色</button>
-            <button type="button" :class="theme==='dark'?'active'" @click="setTheme('dark')">暗色</button>
-            <button type="button" :class="theme==='system'?'active'" @click="setTheme('system')">跟随系统</button>
+            <button type="button" :class="theme==='light'?'active':''" @click="setTheme('light')">亮色</button>
+            <button type="button" :class="theme==='dark'?'active':''" @click="setTheme('dark')">暗色</button>
+            <button type="button" :class="theme==='system'?'active':''" @click="setTheme('system')">跟随系统</button>
           </div>
         </div>
         <button type="button" x-show="adminConfigured && adminAuthenticated" class="admin-logout ml-auto" @click="logoutAdmin()">退出登录</button>
