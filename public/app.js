@@ -131,9 +131,8 @@ function app() {
         },
         get requestActivity() {
             const hourMs = 3600000;
-            const endHour = new Date();
-            endHour.setMinutes(0, 0, 0);
-            const start = endHour.getTime() - (this.activityHours - 1) * hourMs;
+            const end = Date.now();
+            const start = end - this.activityHours * hourMs;
             const hours = Array.from({ length: this.activityHours }, (_, index) => {
                 const time = start + index * hourMs;
                 const label = new Date(time).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false });
@@ -141,8 +140,10 @@ function app() {
             });
             let total = 0;
             for (const log of this.logs) {
-                const bucket = Math.floor((Date.parse(log.time) - start) / hourMs);
-                if (log.type === 'request' && hours[bucket]) {
+                if (log.type !== 'request') continue;
+                const time = Date.parse(log.time);
+                if (time >= start && time <= end) {
+                    const bucket = Math.min(Math.floor((time - start) / hourMs), hours.length - 1);
                     hours[bucket].count++;
                     total++;
                 }
