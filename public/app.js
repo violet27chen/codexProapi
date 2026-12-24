@@ -6,6 +6,7 @@ function app() {
         /* ── state ── */
         page: 'dashboard',
         menuOpen: false,
+        activityHours: 24,
         exampleApi: 'chat',
         exampleLang: 'curl',
         version: '...',
@@ -82,7 +83,6 @@ function app() {
         /* ── computed ── */
         get section() {
             if (this.page === 'providers' || this.page === 'workbuddy') return 'accounts';
-            if (this.page === 'logs') return 'usage';
             return this.page;
         },
         get codexAccounts() {
@@ -131,24 +131,33 @@ function app() {
         },
         get requestActivity() {
             const hourMs = 3600000;
-            const endHour = new Date();
-            endHour.setMinutes(0, 0, 0);
-            const start = endHour.getTime() - 23 * hourMs;
-            const hours = Array.from({ length: 24 }, (_, index) => {
+            const end = Date.now();
+            const start = end - this.activityHours * hourMs;
+            const hours = Array.from({ length: this.activityHours }, (_, index) => {
                 const time = start + index * hourMs;
                 const label = new Date(time).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false });
                 return { time, label, count: 0 };
             });
             let total = 0;
             for (const log of this.logs) {
-                const bucket = Math.floor((Date.parse(log.time) - start) / hourMs);
-                if (log.type === 'request' && hours[bucket]) {
+                if (log.type !== 'request') continue;
+                const time = Date.parse(log.time);
+                if (time >= start && time <= end) {
+                    const bucket = Math.min(Math.floor((time - start) / hourMs), hours.length - 1);
                     hours[bucket].count++;
                     total++;
                 }
             }
             const peak = Math.max(1, ...hours.map(hour => hour.count));
-            return { total, hours: hours.map(hour => ({ ...hour, height: hour.count / peak * 100 })) };
+            const step = Math.ceil(peak / 4);
+            return {
+                total,
+                ticks: [4, 3, 2, 1, 0].map(i => i * step),
+                hours: hours.map(hour => ({ ...hour, height: hour.count / (4 * step) * 100 })),
+            };
+        },
+        get recentRequests() {
+            return this.logs.filter(log => log.type === 'request').slice(0, 5);
         },
         get todayReqs() {
             const midnight = new Date().setHours(0, 0, 0, 0);

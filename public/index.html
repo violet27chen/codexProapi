@@ -27,8 +27,8 @@ window.addEventListener('unhandledrejection', e => console.error('[PROMISE]', e.
     <!-- ── SIDEBAR ── -->
     <aside class="sidebar" :class="{'menu-open': menuOpen}" @keydown.escape="menuOpen=false; $refs.menuToggle.focus()">
       <div class="brand">
-        <img class="brand-mark" src="/favicon.svg" alt="" width="36" height="36">
-        <div class="brand-name">CodexPro <span>API</span></div>
+        <img class="brand-mark" src="/favicon.svg" alt="" width="30" height="30">
+        <div class="brand-name">CodexPro API</div>
         <button type="button" class="menu-toggle" x-ref="menuToggle" @click="menuOpen=!menuOpen"
           :aria-expanded="menuOpen" aria-controls="workspace-nav" aria-label="导航菜单">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
@@ -36,6 +36,7 @@ window.addEventListener('unhandledrejection', e => console.error('[PROMISE]', e.
       </div>
 
       <nav class="nav" id="workspace-nav" aria-label="主导航">
+        <div class="nav-heading">工作台</div>
         <button type="button" class="nav-item" :class="section==='dashboard'&&'active'"
           :aria-current="section==='dashboard' ? 'page' : null" @click="navigate('dashboard')">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
@@ -51,24 +52,32 @@ window.addEventListener('unhandledrejection', e => console.error('[PROMISE]', e.
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
           模型可用性
         </button>
-        <button type="button" class="nav-item" :class="section==='usage'&&'active'"
-          :aria-current="section==='usage' ? 'page' : null" @click="navigate('usage')">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
-          用量与日志
-        </button>
-        <button type="button" class="nav-item" :class="section==='settings'&&'active'"
-          :aria-current="section==='settings' ? 'page' : null" @click="navigate('settings')">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>
-          系统设置
-        </button>
         <button type="button" class="nav-item" :class="section==='apiKeys'&&'active'"
           :aria-current="section==='apiKeys' ? 'page' : null" @click="navigate('apiKeys')">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 8-8 2 2m-5 1 2 2" stroke-linecap="round" stroke-linejoin="round"/></svg>
           API 密钥
         </button>
+        <div class="nav-heading">监控</div>
+        <button type="button" class="nav-item" :class="section==='usage'&&'active'"
+          :aria-current="section==='usage' ? 'page' : null" @click="navigate('usage')">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+          用量与配额
+        </button>
+        <button type="button" class="nav-item" :class="section==='logs'&&'active'"
+          :aria-current="section==='logs' ? 'page' : null" @click="navigate('logs')">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.5M3 12h.5M3 18h.5"/></svg>
+          请求日志
+        </button>
+        <button type="button" class="nav-item nav-settings" :class="section==='settings'&&'active'"
+          :aria-current="section==='settings' ? 'page' : null" @click="navigate('settings')">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>
+          系统设置
+        </button>
       </nav>
 
       <div class="sidebar-footer">
+        <span class="service-status"><span class="dot" :class="health==='ok'?'dot-ok':health===null?'dot-gray':'dot-err'"></span>
+          <span x-text="health==='ok'?'服务正常':health===null?'连接中':'异常'"></span></span>
         <span class="brand-meta" x-text="'v' + version"></span>
         <button type="button" x-show="adminConfigured && adminAuthenticated" class="admin-logout ml-auto" @click="logoutAdmin()">退出登录</button>
       </div>
@@ -79,23 +88,15 @@ window.addEventListener('unhandledrejection', e => console.error('[PROMISE]', e.
 
       <!-- Page header -->
       <div class="page-header">
-        <h1 class="page-title" x-ref="pageHeading" tabindex="-1" x-text="{dashboard:'运行总览',accounts:'接入管理',models:'模型可用性',usage:'用量与日志',settings:'系统设置',apiKeys:'API 密钥'}[section]"></h1>
+        <h1 class="page-title" x-ref="pageHeading" tabindex="-1" x-text="{dashboard:'运行总览',accounts:'接入管理',models:'模型可用性',usage:'用量与配额',logs:'请求日志',settings:'系统设置',apiKeys:'API 密钥'}[section]"></h1>
         <div class="overview-status" x-show="page==='dashboard'">
           <time class="mono" x-text="now"></time>
-          <span class="service-status"><span class="dot" :class="health==='ok'?'dot-ok':health===null?'dot-gray':'dot-err'"></span>
-        <span x-text="health==='ok'?'运行中':health===null?'连接中':'异常'"></span></span>
+          <button type="button" class="address-copy" @click="copyTxt(baseUrl + '/v1')" title="复制客户端 Base URL" :aria-label="'复制客户端 Base URL ' + baseUrl + '/v1'">
+            <span>Base URL</span>
+            <code class="mono" x-text="baseUrl + '/v1'"></code>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V4a1 1 0 00-1-1H4a1 1 0 00-1 1v10a1 1 0 001 1h1"/></svg>
+          </button>
         </div>
-      </div>
-      <div class="workspace-tools" x-show="page!=='dashboard'" x-cloak>
-        <nav class="section-switch" x-show="section==='accounts'" aria-label="接入管理视图">
-          <button type="button" :aria-current="page==='accounts' ? 'page' : null" @click="navigate('accounts')">Codex 账号</button>
-          <button type="button" :aria-current="page==='workbuddy' ? 'page' : null" @click="navigate('workbuddy')">WorkBuddy 账号</button>
-          <button type="button" :aria-current="page==='providers' ? 'page' : null" @click="navigate('providers')">上游提供商</button>
-        </nav>
-        <nav class="section-switch" x-show="section==='usage'" aria-label="用量与日志视图">
-          <button type="button" :aria-current="page==='usage' ? 'page' : null" @click="navigate('usage')">用量与配额</button>
-          <button type="button" :aria-current="page==='logs' ? 'page' : null" @click="navigate('logs')">请求日志</button>
-        </nav>
         <div class="header-actions" x-show="['accounts','workbuddy','models','providers','logs','settings'].includes(page)" x-cloak>
           <!-- accounts actions -->
           <div class="account-actions" x-show="page==='accounts'">
@@ -103,14 +104,21 @@ window.addEventListener('unhandledrejection', e => console.error('[PROMISE]', e.
               <svg x-show="loading.health" class="spin" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 11-6.22-8.56"/></svg>
               健康检查
             </button>
-            <button type="button" class="btn" @click="startLocalCodexLogin()" :disabled="loading.localCodexLogin" :class="{'btn-loading':loading.localCodexLogin}">
-              <svg x-show="loading.localCodexLogin" class="spin" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 11-6.22-8.56"/></svg>
-              本机登录 Codex
-            </button>
-            <button type="button" class="btn" @click="showBatchImport=true; batchImportText=''; batchImportResults=null">批量导入</button>
-            <button type="button" class="btn" @click="$refs.importFileInput.click()" :class="{'btn-loading':loading.importAccountsFile}">导入 TXT</button>
-            <input type="file" accept=".txt,text/plain" x-ref="importFileInput" @change="importAccountsFile($event)" style="display:none">
-            <button type="button" class="btn" @click="exportAccounts()" :class="{'btn-loading':loading.exportAccounts}">导出账号</button>
+            <details class="more-actions" @click.outside="$el.open=false" @keydown.escape="$el.open=false; $refs.moreActions.focus()">
+              <summary class="btn" x-ref="moreActions">更多操作
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>
+              </summary>
+              <div class="action-list" @click="$el.parentElement.open=false">
+                <button type="button" class="btn" @click="startLocalCodexLogin()" :disabled="loading.localCodexLogin" :class="{'btn-loading':loading.localCodexLogin}">
+                  <svg x-show="loading.localCodexLogin" class="spin" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 11-6.22-8.56"/></svg>
+                  本机登录 Codex
+                </button>
+                <button type="button" class="btn" @click="showBatchImport=true; batchImportText=''; batchImportResults=null">批量导入</button>
+                <button type="button" class="btn" @click="$refs.importFileInput.click()" :class="{'btn-loading':loading.importAccountsFile}">导入 TXT</button>
+                <input type="file" accept=".txt,text/plain" x-ref="importFileInput" @change="importAccountsFile($event)" style="display:none">
+                <button type="button" class="btn" @click="exportAccounts()" :class="{'btn-loading':loading.exportAccounts}">导出账号</button>
+              </div>
+            </details>
             <button type="button" class="btn btn-primary" @click="showAdd=true; resetAddForm()">+ 添加账号</button>
           </div>
           <!-- workbuddy actions -->
@@ -142,14 +150,17 @@ window.addEventListener('unhandledrejection', e => console.error('[PROMISE]', e.
           </div>
         </div>
       </div>
+      <div class="workspace-tools" x-show="section==='accounts'" x-cloak>
+        <nav class="section-switch" x-show="section==='accounts'" aria-label="接入管理视图">
+          <button type="button" :aria-current="page==='accounts' ? 'page' : null" @click="navigate('accounts')">Codex 账号</button>
+          <button type="button" :aria-current="page==='workbuddy' ? 'page' : null" @click="navigate('workbuddy')">WorkBuddy 账号</button>
+          <button type="button" :aria-current="page==='providers' ? 'page' : null" @click="navigate('providers')">上游提供商</button>
+        </nav>
+      </div>
 
       <!-- ════ DASHBOARD ════ -->
       <div class="content dashboard" x-show="page==='dashboard'">
         <div class="stats-grid">
-          <button type="button" class="stat-card metric-link" @click="navigate('accounts')">
-            <span class="stat-label">Codex 账号<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 20v-2a4 4 0 014-4h5a4 4 0 014 4v2 M9.5 3a4 4 0 100 8 4 4 0 000-8 M17 5a3 3 0 010 6m1 4a4 4 0 013 4"/></svg></span>
-            <span class="stat-value" x-text="codexAccounts.length"></span>
-          </button>
           <button type="button" class="stat-card metric-link" @click="navigate('logs')">
             <span class="stat-label">今日请求记录<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h4l3-8 5 16 3-8h5"/></svg></span>
             <span class="stat-value" x-text="todayReqs"></span>
@@ -157,6 +168,10 @@ window.addEventListener('unhandledrejection', e => console.error('[PROMISE]', e.
           <button type="button" class="stat-card metric-link" @click="navigate('usage')">
             <span class="stat-label">Codex 累计 Token<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 5h14v14H5z M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3 M9 9h6v6H9z"/></svg></span>
             <span class="stat-value" x-text="formatTok(totalTokens)"></span>
+          </button>
+          <button type="button" class="stat-card metric-link" @click="navigate('accounts')">
+            <span class="stat-label">Codex 账号<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 20v-2a4 4 0 014-4h5a4 4 0 014 4v2 M9.5 3a4 4 0 100 8 4 4 0 000-8 M17 5a3 3 0 010 6m1 4a4 4 0 013 4"/></svg></span>
+            <span class="stat-value" x-text="codexAccounts.length"></span>
           </button>
           <button type="button" class="stat-card metric-link" @click="navigate('models')">
             <span class="stat-label">可用模型<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 7l10-5 10 5-10 5z M2 12l10 5 10-5M2 17l10 5 10-5"/></svg></span>
@@ -166,57 +181,33 @@ window.addEventListener('unhandledrejection', e => console.error('[PROMISE]', e.
 
         <div class="overview-grid">
           <section class="card activity-panel">
-            <div class="panel-heading"><h2 class="card-title">请求趋势</h2><span class="text-muted text-xs">近 24 小时</span></div>
-            <div class="activity-summary"><strong x-text="requestActivity.total"></strong><span>次已记录请求</span></div>
-            <div class="plot" role="img" :aria-label="'最近日志中，近 24 小时共 ' + requestActivity.total + ' 次请求'">
-              <template x-for="hour in requestActivity.hours" :key="hour.time">
-                <div class="plot-slot" :title="hour.label + ' · ' + hour.count + ' 次请求'">
+            <div class="panel-heading">
+              <h2 class="card-title">请求趋势</h2>
+              <div class="range-switch" role="group" aria-label="趋势时段">
+                <button type="button" :aria-pressed="activityHours===6" @click="activityHours=6">6 小时</button>
+                <button type="button" :aria-pressed="activityHours===24" @click="activityHours=24">24 小时</button>
+              </div>
+            </div>
+            <div class="activity-summary">
+              <strong x-text="requestActivity.total"></strong> 次请求
+              <span class="text-dim">按最近日志统计</span>
+            </div>
+            <div class="plot" role="img" :aria-label="'最近日志中，近 ' + activityHours + ' 小时共 ' + requestActivity.total + ' 次请求'">
+              <div class="plot-lines">
+                <template x-for="tick in requestActivity.ticks" :key="tick">
+                  <div><span x-text="tick"></span></div>
+                </template>
+              </div>
+              <template x-for="(hour, i) in requestActivity.hours" :key="hour.time">
+                <div class="plot-slot" :data-count="hour.label + ' · ' + hour.count + ' 次'">
                   <div class="plot-bar" :style="{height: hour.height + '%'}"></div>
+                  <span class="axis" x-show="i % (activityHours === 24 ? 6 : 2) === 0 || i === activityHours - 1"
+                    x-text="i === activityHours - 1 ? '当前' : hour.label"></span>
                 </div>
               </template>
-              <span class="plot-empty" x-show="!requestActivity.total">暂无请求记录</span>
+              <span class="plot-empty" x-show="!requestActivity.total">该时段暂无请求</span>
             </div>
-            <div class="axis"><span x-text="requestActivity.hours[0].label"></span><span x-text="requestActivity.hours[12].label"></span><span>当前</span></div>
           </section>
-          <div class="card recent-panel">
-            <div class="panel-heading"><h2 class="card-title">最近日志</h2><button type="button" class="text-action" @click="navigate('logs')">查看全部 <span aria-hidden="true">→</span></button></div>
-            <div class="table-wrap">
-              <table>
-                <thead><tr><th>时间</th><th>路径</th><th>状态</th><th>耗时</th></tr></thead>
-                <tbody>
-                  <tr x-show="logs.length===0"><td colspan="4" class="empty">暂无日志记录</td></tr>
-                  <template x-for="(l, idx) in logs.slice(0,8)" :key="idx">
-                    <tr>
-                      <td class="mono text-dim" x-text="fmtTime(l.time)"></td>
-                      <td class="mono" x-text="(l.method||'')+ ' ' +(l.path||'')"></td>
-                      <td>
-                        <span class="badge" :class="l.level==='SUCCESS'?'badge-ok':l.level==='WARN'?'badge-warn':'badge-err'" x-text="l.status||l.level"></span>
-                      </td>
-                      <td class="text-muted" x-text="l.ms!=null ? l.ms+'ms' : ''"></td>
-                    </tr>
-                  </template>
-                </tbody>
-              </table>
-            </div>
-          </div>
-          <div class="card">
-            <div class="card-title">接口端点</div>
-            <div class="table-wrap">
-              <table>
-                <thead><tr><th>方法</th><th>路径</th><th>说明</th></tr></thead>
-                <tbody>
-                  <template x-for="(ep, idx) in displayedEndpoints" :key="idx">
-                    <tr>
-                      <td><span class="method-tag mono" :class="ep.m==='GET' && 'method-get'" x-text="ep.m"></span></td>
-                      <td class="mono" x-text="ep.path"></td>
-                      <td class="text-muted" x-text="ep.desc"></td>
-                    </tr>
-                  </template>
-                </tbody>
-              </table>
-            </div>
-          </div>
-
           <section class="card example-panel">
             <div class="panel-heading"><h2 class="card-title">调用示例</h2>
               <select aria-label="选择接口示例" x-model="exampleApi">
@@ -230,10 +221,54 @@ window.addEventListener('unhandledrejection', e => console.error('[PROMISE]', e.
                 <button type="button" :aria-pressed="exampleLang==='curl'" @click="exampleLang='curl'">curl</button>
                 <button type="button" :aria-pressed="exampleLang==='python'" @click="exampleLang='python'">Python</button>
               </div>
-              <button type="button" class="text-action" @click="copyTxt(activeExample)">复制代码</button>
+              <button type="button" class="text-action" @click="copyTxt(activeExample)">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V4a1 1 0 00-1-1H4a1 1 0 00-1 1v10a1 1 0 001 1h1"/></svg>
+                复制代码
+              </button>
             </div>
             <pre class="code-block" tabindex="0" aria-label="调用示例代码" x-html="exampleLang==='curl' ? highlightShellCommand(activeExample) : highlightPython(activeExample)"></pre>
           </section>
+          <div class="card recent-panel">
+            <div class="panel-heading"><h2 class="card-title">最近请求</h2><button type="button" class="text-action" @click="navigate('logs')">查看全部 <span aria-hidden="true">→</span></button></div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>时间</th><th>路径</th><th>状态</th><th>耗时</th></tr></thead>
+                <tbody>
+                  <tr x-show="!recentRequests.length"><td colspan="4" class="empty">暂无请求记录</td></tr>
+                  <template x-for="(l, idx) in recentRequests" :key="idx">
+                    <tr>
+                      <td class="mono text-dim" x-text="fmtTime(l.time)"></td>
+                      <td class="mono">
+                        <span class="method-tag" :class="l.method==='GET' && 'method-get'" x-text="l.method"></span>
+                        <span x-text="l.path"></span>
+                      </td>
+                      <td>
+                        <span class="badge" :class="l.level==='SUCCESS'?'badge-ok':l.level==='WARN'?'badge-warn':'badge-err'" x-text="l.status||l.level"></span>
+                      </td>
+                      <td class="text-muted" x-text="l.ms!=null ? l.ms+'ms' : ''"></td>
+                    </tr>
+                  </template>
+                </tbody>
+              </table>
+            </div>
+          </div>
+          <div class="card endpoints-panel">
+            <h2 class="card-title">接口列表</h2>
+            <div class="table-wrap">
+              <table>
+                <thead class="sr-only"><tr><th>方法</th><th>路径</th><th>说明</th></tr></thead>
+                <tbody>
+                  <template x-for="(ep, idx) in displayedEndpoints" :key="idx">
+                    <tr>
+                      <td><span class="method-tag mono" :class="ep.m==='GET' && 'method-get'" x-text="ep.m"></span></td>
+                      <td class="mono" x-text="ep.path"></td>
+                      <td class="text-muted" x-text="ep.desc"></td>
+                    </tr>
+                  </template>
+                </tbody>
+              </table>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -259,24 +294,22 @@ window.addEventListener('unhandledrejection', e => console.error('[PROMISE]', e.
 
         <div class="card">
           <div class="table-wrap">
-            <table>
+            <table class="records account-table">
               <thead>
                 <tr>
-                  <th>#</th>
                   <th>账号</th>
                   <th>类型</th>
                   <th>代理</th>
                   <th>Token 到期</th>
                   <th>状态</th>
-                  <th></th>
+                  <th>操作</th>
                 </tr>
               </thead>
               <tbody>
-                <tr x-show="codexAccounts.length===0"><td colspan="7" class="empty">暂无 Codex 账号</td></tr>
+                <tr x-show="codexAccounts.length===0"><td colspan="6" class="empty">暂无 Codex 账号</td></tr>
                 <template x-for="(acc, idx) in codexAccounts" :key="acc.index">
                   <tr>
-                    <td class="text-muted" x-text="acc.index+1"></td>
-                    <td>
+                    <td data-label="账号">
                       <div class="flex items-center gap-2">
                         <span x-text="acc.name || ('账号 '+(acc.index+1))"></span>
                         <span x-show="getAccountUsage(acc)?.is_member" class="badge badge-info" x-text="getAccountUsage(acc)?.plan_label"></span>
@@ -284,16 +317,16 @@ window.addEventListener('unhandledrejection', e => console.error('[PROMISE]', e.
                       </div>
                       <div class="mono text-dim text-xs" x-text="acc.accountIdMask||''"></div>
                     </td>
-                    <td class="mono text-xs text-muted" x-text="acc.source||'—'"></td>
-                    <td class="mono text-xs">
+                    <td data-label="类型" class="mono text-xs text-muted" x-text="acc.source||'—'"></td>
+                    <td data-label="代理" class="mono text-xs">
                       <span x-text="acc.proxyDisplay || '—'" :class="acc.proxyDisplay ? 'text-muted' : 'text-dim'"></span>
                     </td>
-                    <td class="mono text-xs" x-text="acc.tokenExp ? fmtTime(acc.tokenExp, true) : '—'"></td>
-                    <td>
+                    <td data-label="Token 到期" class="mono text-xs" x-text="acc.tokenExp ? fmtTime(acc.tokenExp, true) : '—'"></td>
+                    <td data-label="状态">
                       <span x-show="accHealth[acc.accountIdMask]" class="badge" :class="accHealth[acc.accountIdMask]&&(accHealth[acc.accountIdMask].healthy?'badge-ok':'badge-err')" x-text="accHealth[acc.accountIdMask]&&(accHealth[acc.accountIdMask].healthy?'正常':accHealth[acc.accountIdMask].reason||'异常')"></span>
                       <span x-show="!accHealth[acc.accountIdMask]" class="text-dim text-xs">—</span>
                     </td>
-                    <td>
+                    <td data-label="操作">
                       <button type="button" class="btn btn-sm" @click="toggleAccountBlocked(acc)" x-text="acc.blocked ? '解除屏蔽' : '屏蔽'"></button>
                       <button type="button" class="btn btn-sm" @click="editAccount(acc)">修改账号</button>
                       <button type="button" class="btn btn-sm btn-danger" @click="delAcc(acc.index)">删除</button>
@@ -337,24 +370,22 @@ window.addEventListener('unhandledrejection', e => console.error('[PROMISE]', e.
         </div>
         <div class="card">
           <div class="table-wrap">
-            <table>
+            <table class="records account-table">
               <thead>
                 <tr>
-                  <th>#</th>
                   <th>账号</th>
                   <th>版本</th>
                   <th>代理</th>
                   <th>Token 到期</th>
                   <th>状态</th>
-                  <th></th>
+                  <th>操作</th>
                 </tr>
               </thead>
               <tbody>
-                <tr x-show="workbuddyAccounts.length===0"><td colspan="7" class="empty">暂无 WorkBuddy 账号，点击右上角「+ 添加 WorkBuddy 账号」开始授权</td></tr>
+                <tr x-show="workbuddyAccounts.length===0"><td colspan="6" class="empty">暂无 WorkBuddy 账号</td></tr>
                 <template x-for="(acc, idx) in workbuddyAccounts" :key="acc.index">
                   <tr>
-                    <td class="text-muted" x-text="acc.index+1"></td>
-                    <td>
+                    <td data-label="账号">
                       <div class="flex items-center gap-2">
                         <span x-text="acc.name || acc.nickname || ('WorkBuddy ' + (acc.uid || '').slice(0, 8))"></span>
                         <span x-show="acc.activationPending" class="badge badge-gray">待激活</span>
@@ -362,18 +393,18 @@ window.addEventListener('unhandledrejection', e => console.error('[PROMISE]', e.
                       </div>
                       <div class="mono text-dim text-xs" x-text="acc.uid || acc.accountIdMask || ''"></div>
                     </td>
-                    <td>
+                    <td data-label="版本">
                       <span class="badge badge-info" x-text="acc.realmLabel || (acc.realm==='global'?'WorkBuddy 国际版':'WorkBuddy 国内版')"></span>
                     </td>
-                    <td class="mono text-xs">
+                    <td data-label="代理" class="mono text-xs">
                       <span x-text="acc.proxyDisplay || '—'" :class="acc.proxyDisplay ? 'text-muted' : 'text-dim'"></span>
                     </td>
-                    <td class="mono text-xs" x-text="acc.tokenExp ? fmtTime(acc.tokenExp, true) : '—'"></td>
-                    <td>
+                    <td data-label="Token 到期" class="mono text-xs" x-text="acc.tokenExp ? fmtTime(acc.tokenExp, true) : '—'"></td>
+                    <td data-label="状态">
                       <span x-show="accHealth[acc.accountIdMask]" class="badge" :class="accHealth[acc.accountIdMask]&&(accHealth[acc.accountIdMask].healthy?'badge-ok':'badge-err')" x-text="accHealth[acc.accountIdMask]&&(accHealth[acc.accountIdMask].healthy?'正常':accHealth[acc.accountIdMask].reason||'异常')"></span>
                       <span x-show="!accHealth[acc.accountIdMask]" class="text-dim text-xs">—</span>
                     </td>
-                    <td>
+                    <td data-label="操作">
                       <button type="button" class="btn btn-sm" @click="toggleAccountBlocked(acc)" x-text="acc.blocked ? '解除屏蔽' : '屏蔽'"></button>
                       <button type="button" class="btn btn-sm" @click="editWbAccount(acc)">修改</button>
                       <button type="button" class="btn btn-sm btn-danger" @click="delAcc(acc.index)">删除</button>
@@ -413,22 +444,22 @@ window.addEventListener('unhandledrejection', e => console.error('[PROMISE]', e.
         <p class="text-muted text-sm" x-show="modelsInProgress" role="status">正在探测模型…</p>
         <div class="card">
           <div class="table-wrap">
-            <table>
+            <table class="records">
               <thead><tr><th>模型 ID</th><th>来源</th><th>状态</th><th>通过 / 已测账号</th><th>延迟</th><th>说明</th></tr></thead>
               <tbody>
                 <tr x-show="models.length===0"><td colspan="6" class="empty">暂无模型</td></tr>
                 <template x-for="m in models" :key="m.source === 'provider' ? 'provider-' + m.id : (m.source === 'workbuddy' ? 'workbuddy-' + m.id : 'codex-' + m.id)">
                   <tr>
-                    <td class="mono" x-text="m.id"></td>
-                    <td x-text="m.provider || 'Codex'"></td>
-                    <td>
+                    <td data-label="模型 ID" class="mono" x-text="m.id"></td>
+                    <td data-label="来源" x-text="m.provider || 'Codex'"></td>
+                    <td data-label="状态">
                       <span class="badge"
                         :class="modelStatusClass(m)"
                         x-text="modelStatusLabel(m)"></span>
                     </td>
-                    <td class="text-muted" x-text="m.availableAccountCount != null ? m.availableAccountCount + ' / ' + m.accountCount : '—'"></td>
-                    <td class="text-muted" x-text="m.latency!=null ? m.latency+'ms' : '—'"></td>
-                    <td class="text-muted text-xs" x-text="modelReasonLabel(m.reason, m)"></td>
+                    <td data-label="通过 / 已测账号" class="text-muted" x-text="m.availableAccountCount != null ? m.availableAccountCount + ' / ' + m.accountCount : '—'"></td>
+                    <td data-label="延迟" class="text-muted" x-text="m.latency!=null ? m.latency+'ms' : '—'"></td>
+                    <td data-label="说明" class="text-muted text-xs" x-text="modelReasonLabel(m.reason, m)"></td>
                   </tr>
                 </template>
               </tbody>
@@ -441,22 +472,22 @@ window.addEventListener('unhandledrejection', e => console.error('[PROMISE]', e.
       <div class="content" x-show="page==='providers'" x-cloak>
         <div class="card">
           <div class="table-wrap">
-            <table>
+            <table class="records">
               <thead><tr><th>模型前缀</th><th>类型</th><th>Base URL</th><th>上游密钥</th><th>已声明模型</th><th>状态</th><th>操作</th></tr></thead>
               <tbody>
                 <tr x-show="providers.length===0"><td colspan="7" class="empty">暂无上游提供商</td></tr>
                 <template x-for="(p, idx) in providers" :key="p.id">
                   <tr>
-                    <td class="mono" x-text="p.name"></td>
-                    <td><span class="badge badge-info" x-text="p.type"></span></td>
-                    <td class="mono text-xs" x-text="p.base_url"></td>
-                    <td class="mono text-xs" x-text="p.keyMask + (p.keyCount>1 ? ' ×'+p.keyCount : '')"></td>
-                    <td class="text-muted text-xs" x-text="p.models.length ? p.models.join(', ') : '未声明'"></td>
-                    <td>
+                    <td data-label="模型前缀" class="mono" x-text="p.name"></td>
+                    <td data-label="类型"><span class="badge badge-info" x-text="p.type"></span></td>
+                    <td data-label="Base URL" class="mono text-xs" x-text="p.base_url"></td>
+                    <td data-label="上游密钥" class="mono text-xs" x-text="p.keyMask + (p.keyCount>1 ? ' ×'+p.keyCount : '')"></td>
+                    <td data-label="已声明模型" class="text-muted text-xs" x-text="p.models.length ? p.models.join(', ') : '未声明'"></td>
+                    <td data-label="状态">
                       <span class="badge" :class="p.enabled?'badge-ok':'badge-err'" x-text="p.enabled?'启用':'停用'"></span>
                       <span x-show="p._test" class="text-xs" :class="p._test && p._test.ok?'text-ok':'text-err'" x-text="p._test && p._test.ok?('✔ '+p._test.sample):('✖ '+((p._test && (p._test.error||p._test.sample))||'失败'))"></span>
                     </td>
-                    <td>
+                    <td data-label="操作">
                       <button type="button" class="btn btn-sm" @click="testProvider(p.index)" :class="{'btn-loading':loading['providerTest'+p.index]}">测试</button>
                       <button type="button" class="btn btn-sm" @click="toggleProvider(p)" x-text="p.enabled?'停用':'启用'"></button>
                       <button type="button" class="btn btn-sm" @click="editProvider(p)">修改</button>
@@ -509,16 +540,16 @@ window.addEventListener('unhandledrejection', e => console.error('[PROMISE]', e.
               <div class="stat-card"><div class="stat-label">生成图片</div><div class="stat-value" x-text="gatewayUsage?.total.images.toLocaleString()"></div></div>
             </div>
             <div class="table-wrap">
-              <table>
+              <table class="records">
                 <thead><tr><th>日期</th><th>客户端密钥</th><th>请求</th><th>HTTP 成功</th><th>输入 Token</th><th>输出 Token</th><th>图片</th></tr></thead>
                 <tbody>
                   <tr x-show="!gatewayUsage?.rows.length"><td class="empty" colspan="7">暂无用量记录</td></tr>
                   <template x-for="row in gatewayUsage?.rows || []" :key="row.day + row.key_id">
                     <tr>
-                      <td class="mono" x-text="row.day"></td><td x-text="row.key_name"></td>
-                      <td x-text="row.requests.toLocaleString()"></td><td x-text="row.succeeded.toLocaleString()"></td>
-                      <td x-text="row.input_tokens.toLocaleString()"></td><td x-text="row.output_tokens.toLocaleString()"></td>
-                      <td x-text="row.images.toLocaleString()"></td>
+                      <td data-label="日期" class="mono" x-text="row.day"></td><td data-label="客户端密钥" x-text="row.key_name"></td>
+                      <td data-label="请求" x-text="row.requests.toLocaleString()"></td><td data-label="HTTP 成功" x-text="row.succeeded.toLocaleString()"></td>
+                      <td data-label="输入 Token" x-text="row.input_tokens.toLocaleString()"></td><td data-label="输出 Token" x-text="row.output_tokens.toLocaleString()"></td>
+                      <td data-label="图片" x-text="row.images.toLocaleString()"></td>
                     </tr>
                   </template>
                 </tbody>
@@ -529,13 +560,13 @@ window.addEventListener('unhandledrejection', e => console.error('[PROMISE]', e.
         <div class="card">
           <h2 class="card-title">Codex 账号配额</h2>
           <div class="table-wrap">
-            <table>
+            <table class="records">
               <thead><tr><th>账号</th><th>本地累计 Token</th><th>5 小时剩余</th><th>周剩余</th><th>月剩余</th></tr></thead>
               <tbody>
                 <tr x-show="usageData.length===0"><td colspan="5" class="empty">暂无数据</td></tr>
                 <template x-for="(u, idx) in usageData" :key="idx">
                   <tr>
-                    <td>
+                    <td data-label="账号">
                       <div class="flex items-center gap-2">
                         <span x-text="getAccName(u.index)"></span>
                         <span x-show="u.is_member" class="badge badge-info" x-text="u.plan_label"></span>
@@ -543,16 +574,16 @@ window.addEventListener('unhandledrejection', e => console.error('[PROMISE]', e.
                       <div class="mono text-dim text-xs" x-text="u.accountIdMask||''"></div>
                       <div class="text-dim text-xs" x-show="u.quota_error" x-text="u.quota_error"></div>
                     </td>
-                    <td class="mono" x-text="formatTok(u.used_tokens)"></td>
-                    <td class="text-muted">
+                    <td data-label="本地累计 Token" class="mono" x-text="formatTok(u.used_tokens)"></td>
+                    <td data-label="5 小时剩余" class="text-muted">
                       <span x-text="u.is_member && u.quota?.five_hour ? u.quota.five_hour.remaining_pct+'%' : '—'"></span>
                       <div class="text-dim text-xs" x-text="u.is_member ? quotaResetLabel(u.quota?.five_hour?.reset_at) : ''"></div>
                     </td>
-                    <td class="text-muted">
+                    <td data-label="周剩余" class="text-muted">
                       <span x-text="u.is_member && u.quota?.weekly ? u.quota.weekly.remaining_pct+'%' : '—'"></span>
                       <div class="text-dim text-xs" x-text="u.is_member ? quotaResetLabel(u.quota?.weekly?.reset_at) : ''"></div>
                     </td>
-                    <td class="text-muted">
+                    <td data-label="月剩余" class="text-muted">
                       <span x-text="u.is_member===false && u.quota?.monthly ? u.quota.monthly.remaining_pct+'%' : '—'"></span>
                       <div class="text-dim text-xs" x-text="u.is_member===false ? quotaResetLabel(u.quota?.monthly?.reset_at) : ''"></div>
                     </td>
@@ -567,19 +598,19 @@ window.addEventListener('unhandledrejection', e => console.error('[PROMISE]', e.
             <summary class="card-title" style="cursor:pointer">Codex 模型配额</summary>
           <div class="text-muted text-xs mb-2 mt-2" x-show="!usageData.some(u => u.model_quotas?.length)">上游未提供模型级额度数据</div>
           <div class="table-wrap" x-show="usageData.some(u => u.model_quotas?.length)">
-            <table>
+            <table class="records">
               <thead><tr><th>账号</th><th>模型</th><th>剩余额度</th><th>重置时间</th></tr></thead>
               <tbody>
                 <template x-for="(u, uidx) in usageData" :key="'model-quotas-'+uidx">
                   <template x-for="(mq, midx) in (u.model_quotas || [])" :key="'model-quota-'+uidx+'-'+midx">
                     <tr>
-                      <td>
+                      <td data-label="账号">
                         <span x-text="getAccName(u.index)"></span>
                         <div class="mono text-dim text-xs" x-text="u.accountIdMask||''"></div>
                       </td>
-                      <td class="mono" x-text="mq.model"></td>
-                      <td class="text-muted" x-text="mq.remaining_pct+'%'"></td>
-                      <td class="text-dim text-xs" x-text="quotaResetLabel(mq.reset_at) || '—'"></td>
+                      <td data-label="模型" class="mono" x-text="mq.model"></td>
+                      <td data-label="剩余额度" class="text-muted" x-text="mq.remaining_pct+'%'"></td>
+                      <td data-label="重置时间" class="text-dim text-xs" x-text="quotaResetLabel(mq.reset_at) || '—'"></td>
                     </tr>
                   </template>
                 </template>
@@ -600,26 +631,26 @@ window.addEventListener('unhandledrejection', e => console.error('[PROMISE]', e.
         </div>
         <div class="card">
           <div class="table-wrap">
-            <table>
+            <table class="records">
               <thead><tr><th>时间</th><th>方法</th><th>路径</th><th>状态</th><th>模型</th><th>账号</th><th>Token</th><th>耗时</th><th>说明</th></tr></thead>
               <tbody>
                 <tr x-show="filtLogs.length===0"><td colspan="9" class="empty">暂无日志</td></tr>
                 <template x-for="(l, idx) in filtLogs" :key="idx">
                   <tr>
-                    <td class="mono text-dim text-xs" x-text="fmtTime(l.time, true)"></td>
-                    <td class="mono text-xs" x-text="l.method||''"></td>
-                    <td class="mono" x-text="l.path||''"></td>
-                    <td>
-                      <span class="badge" :class="l.level==='SUCCESS'?'badge-ok':l.level==='WARN'?'badge-warn':'badge-err'" x-text="l.status||l.level"></span>
+                    <td data-label="时间" class="mono text-dim text-xs" x-text="fmtTime(l.time, true)"></td>
+                    <td data-label="方法" class="mono text-xs" x-text="l.method||''"></td>
+                    <td data-label="路径" class="mono" x-text="l.path||''"></td>
+                    <td data-label="状态">
+                      <span class="badge" :class="l.level==='SUCCESS'?'badge-ok':l.level==='WARN'?'badge-warn':l.level==='INFO'?'badge-gray':'badge-err'" x-text="l.status||l.level"></span>
                     </td>
-                    <td class="mono text-xs">
+                    <td data-label="模型" class="mono text-xs">
                       <span x-text="l.model||'—'"></span>
                       <span class="badge badge-gray" x-show="l.stream" style="margin-left:4px">流式</span>
                     </td>
-                    <td class="mono text-xs text-dim" x-text="l.account||'—'"></td>
-                    <td class="mono text-xs text-dim" x-text="fmtLogTokens(l)||'—'"></td>
-                    <td class="text-muted" x-text="l.ms!=null?l.ms+'ms':''"></td>
-                    <td class="text-xs text-dim">
+                    <td data-label="账号" class="mono text-xs text-dim" x-text="l.account||'—'"></td>
+                    <td data-label="Token" class="mono text-xs text-dim" x-text="fmtLogTokens(l)||'—'"></td>
+                    <td data-label="耗时" class="text-muted" x-text="l.ms!=null?l.ms+'ms':''"></td>
+                    <td data-label="说明" class="text-xs text-dim">
                       <span x-text="l.error||''"></span>
                       <span class="mono" x-show="l.errorType" x-text="l.errorType ? ' [' + l.errorType + ']' : ''"></span>
                     </td>
@@ -650,19 +681,19 @@ window.addEventListener('unhandledrejection', e => console.error('[PROMISE]', e.
             <button type="button" class="btn btn-sm" @click="loadApiKeys()">重试</button>
           </div>
           <div class="table-wrap mt-3" x-show="adminConfigured && !apiKeysLoading && !apiKeysError">
-            <table>
+            <table class="records">
               <thead><tr><th>名称</th><th>密钥前缀</th><th>状态</th><th>创建时间</th><th>到期时间</th><th>操作</th></tr></thead>
               <tbody>
                 <tr x-show="apiKeys.length===0"><td class="empty" colspan="6" x-text="apiKeyRequired ? '暂无有效密钥' : '暂无客户端密钥'"></td></tr>
                 <template x-for="key in apiKeys" :key="key.id">
                   <tr>
-                    <td x-text="key.name"></td>
-                    <td class="mono text-xs" x-text="key.prefix ? key.prefix + '…' : '—'"></td>
-                    <td><span class="badge" :class="{active:'badge-ok',expired:'badge-warn',revoked:'badge-gray'}[key.status]"
+                    <td data-label="名称" x-text="key.name"></td>
+                    <td data-label="密钥前缀" class="mono text-xs" x-text="key.prefix ? key.prefix + '…' : '—'"></td>
+                    <td data-label="状态"><span class="badge" :class="{active:'badge-ok',expired:'badge-warn',revoked:'badge-gray'}[key.status]"
                       x-text="{active:'有效',expired:'已过期',revoked:'已撤销'}[key.status]"></span></td>
-                    <td x-text="key.created_at ? formatKeyDate(key.created_at) : '—'"></td>
-                    <td x-text="key.expires_at ? formatKeyDate(key.expires_at) : '永不过期'"></td>
-                    <td><button type="button" class="btn btn-sm btn-danger" x-show="key.status!=='revoked'"
+                    <td data-label="创建时间" x-text="key.created_at ? formatKeyDate(key.created_at) : '—'"></td>
+                    <td data-label="到期时间" x-text="key.expires_at ? formatKeyDate(key.expires_at) : '永不过期'"></td>
+                    <td data-label="操作"><button type="button" class="btn btn-sm btn-danger" x-show="key.status!=='revoked'"
                       :disabled="!!revokingApiKey" @click="revokeApiKey(key)">撤销</button></td>
                   </tr>
                 </template>
